@@ -9,7 +9,6 @@
 <br/>
 
 [![Release](https://img.shields.io/github/v/release/ULTRA-TITAN/RustInHawk?style=for-the-badge&color=EA641D&labelColor=18181B)](https://github.com/ULTRA-TITAN/RustInHawk/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/ULTRA-TITAN/RustInHawk/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=18181B)](https://github.com/ULTRA-TITAN/RustInHawk/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-GPL--3.0--only-EA641D?style=for-the-badge&labelColor=18181B)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-Edition%202021-F4F4F5?style=for-the-badge&logo=rust&logoColor=F4F4F5&labelColor=18181B)](Cargo.toml)
 [![Protocol](https://img.shields.io/badge/Protocol-UCI-F4F4F5?style=for-the-badge&labelColor=18181B)](#uci-options--protocol)
