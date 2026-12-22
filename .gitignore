@@ -1,0 +1,19 @@
+# Build output & local archives/benchmarks
+/target/
+/snapshots/
+/benchmarks/
+
+# Machine-specific Cargo flags (`-C target-cpu=native`)
+.cargo/config.toml
+
+# Large local opening book & match/training artifacts
+book.bin
+*.pgn
+*.log
+*.npy
+*.npz
+*.parquet
+*.zip
+*.exe
+
+/dist/

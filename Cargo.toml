@@ -1,0 +1,50 @@
+[package]
+name = "rustinhawk"
+version = "1.0.0"
+edition = "2021"
+authors = ["Ultra-Titan"]
+description = "RustInHawk chess engine with CPU NNUE search, UCI and an optional desktop GUI"
+license = "GPL-3.0-only"
+
+[features]
+default = []
+gui = [
+    "dep:eframe",
+    "dep:egui",
+    "dep:wgpu",
+    "dep:bytemuck",
+    "dep:pollster",
+    "dep:rayon",
+    "dep:rodio",
+    "dep:arboard",
+    "dep:rfd",
+]
+
+[dependencies]
+eframe = { version = "0.31.1", optional = true, default-features = false, features = ["accesskit", "default_fonts", "wgpu", "wayland", "x11"] }
+egui = { version = "0.31.1", optional = true }
+wgpu = { version = "24.0.1", optional = true }
+bytemuck = { version = "1.21", optional = true, features = ["derive"] }
+pollster = { version = "0.4", optional = true }
+rayon = { version = "1.10", optional = true }
+rodio = { version = "0.20.1", optional = true, default-features = false, features = ["wav"] }
+arboard = { version = "3.4", optional = true }
+rfd = { version = "0.17", optional = true }
+chrono = "0.4"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+debug = false
+debug-assertions = false
+overflow-checks = false
+incremental = false
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.bench]
+inherits = "release"

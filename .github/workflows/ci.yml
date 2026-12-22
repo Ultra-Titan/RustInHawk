@@ -1,0 +1,55 @@
+name: RustInHawk
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-C target-cpu=x86-64"
+
+jobs:
+  headless:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default stable
+      - run: cargo check --locked --all-targets
+        env:
+          RUSTFLAGS: "-C target-cpu=x86-64"
+      - run: cargo test --locked
+        env:
+          RUSTFLAGS: "-C target-cpu=x86-64"
+      - run: cargo build --release --locked
+        env:
+          RUSTFLAGS: "-C target-cpu=x86-64"
+      - name: Check perft and frozen single-thread benchmark
+        shell: pwsh
+        run: |
+          $perft = .\target\release\rustinhawk.exe --perft
+          $perft
+          if ($LASTEXITCODE -ne 0 -or
+              !($perft -cmatch '^Startpos perft\(5\):\s+4865609 nodes ') -or
+              !($perft -cmatch '^Kiwipete perft\(4\):\s+4085603 nodes ')) {
+            throw 'Perft regression'
+          }
+          $bench = .\target\release\rustinhawk.exe --bench
+          $bench
+          if ($LASTEXITCODE -ne 0 -or $bench -cnotcontains 'Total nodes: 3144397') {
+            throw 'Benchmark regression'
+          }
+
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default stable
+      - run: cargo check --locked --features gui --all-targets
+        env:
+          RUSTFLAGS: "-C target-cpu=x86-64"
+      - run: cargo test --locked --features gui
+        env:
+          RUSTFLAGS: "-C target-cpu=x86-64"
