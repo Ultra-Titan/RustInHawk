@@ -13,38 +13,45 @@ jobs:
         include:
           - { os: windows-latest, target: x86_64-pc-windows-msvc, ext: '.exe' }
           - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, ext: '' }
+          - { os: ubuntu-24.04-arm, host: aarch64-unknown-linux-gnu, target: aarch64-unknown-linux-musl, ext: '' }
           - { os: macos-15, target: aarch64-apple-darwin, ext: '' }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup default stable
+      - name: Configure native ARM64 musl build
+        if: matrix.target == 'aarch64-unknown-linux-musl'
+        run: |
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          rustup target add aarch64-unknown-linux-musl
+          echo "CC_aarch64_unknown_linux_musl=musl-gcc" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc" >> "$GITHUB_ENV"
       - name: Verify native runner architecture
         shell: bash
         run: |
-          rustc -vV | grep -Fx 'host: ${{ matrix.target }}'
-      - run: cargo test --release --locked
-      - run: cargo build --release --locked
-      - name: Check perft and embedded SB200 single-thread benchmark
-        shell: pwsh
+          rustc -vV | grep -Fx 'host: ${{ matrix.host || matrix.target }}'
+      - run: cargo test --release --locked --target ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Verify static ARM64 executable
+        if: matrix.target == 'aarch64-unknown-linux-musl'
         run: |
-          $perft = ./target/release/rustinhawk${{ matrix.ext }} --perft
-          $perft
-          if ($LASTEXITCODE -ne 0 -or
-              !($perft -cmatch '^Startpos perft\(5\):\s+4865609 nodes ') -or
-              !($perft -cmatch '^Kiwipete perft\(4\):\s+4085603 nodes ')) {
-            throw 'Perft regression'
-          }
-          $bench = ./target/release/rustinhawk${{ matrix.ext }} --bench
-          $bench
-          if ($LASTEXITCODE -ne 0 -or $bench -cnotcontains 'Total nodes: 4537735') {
-            throw 'Benchmark regression'
-          }
+          file target/aarch64-unknown-linux-musl/release/rustinhawk | tee linkage.txt
+          grep -E 'ARM aarch64.*(statically linked|static-pie linked)' linkage.txt
+      - name: Check perft and embedded SB200 single-thread benchmark
+        shell: bash
+        run: |
+          engine=./target/${{ matrix.target }}/release/rustinhawk${{ matrix.ext }}
+          "$engine" --perft | tr -d '\r' | tee perft.txt
+          grep -E '^Startpos perft\(5\): +4865609 nodes ' perft.txt
+          grep -E '^Kiwipete perft\(4\): +4085603 nodes ' perft.txt
+          "$engine" --bench | tr -d '\r' | tee bench.txt
+          grep -Fx 'Total nodes: 4537735' bench.txt
 
       - name: Package engine and distribution notices
         shell: bash
         run: |
           mkdir dist
-          cp LICENSE README.md target/release/rustinhawk${{ matrix.ext }} dist/
+          cp LICENSE README.md target/${{ matrix.target }}/release/rustinhawk${{ matrix.ext }} dist/
           tar -czf rustinhawk-${{ matrix.target }}.tar.gz -C dist .
       - uses: actions/upload-artifact@v4
         with:
