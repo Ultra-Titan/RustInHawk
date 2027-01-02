@@ -1,80 +1,85 @@
+<div align="center">
+
 # RustInHawk 2.0.0
 
-The engine embeds the trained SB200 network in RustInHawk's custom binary NNUE format (`TTNN v3`, Layout 4: 16-bucket PSQ + pawn-pair + directed-threat inputs, 512 lanes per perspective, pairwise activation, `512 → 16 → 32 → 1` across 8 material heads). See [v2.0.0 Verification & Release](#v200-verification--release) for measured test and match results.
+**A Rust chess engine for your favorite chess interface, with HawkBench for Windows.**
 
-RustInHawk is a Rust chess engine with a headless UCI executable and an optional desktop board. HawkBench is an independent Tauri 2 desktop app. It speaks UCI to the bundled CPU engine or an external executable.
+[![Engine](https://img.shields.io/badge/UCI-2.0-165976)](#uci-setup)
+[![CI](https://github.com/Ultra-Titan/RustInHawk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ultra-Titan/RustInHawk/actions/workflows/ci.yml)
+[![Network](https://img.shields.io/badge/NNUE-SB200-c2501b)](#embedded-network)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-38664c)](LICENSE)
 
-## Run
+[**Downloads**](#downloads) · [Quick start](#quick-start) · [UCI setup](#uci-setup) · [Playing strength](#playing-strength) · [Verification](#verification) · [Architecture](#architecture-and-training) · [FAQ](#faq)
 
-Point a UCI client at `rustinhawk` with no arguments. The engine waits for commands on standard input. For a quick manual check, enter these lines and wait for `bestmove` before sending `quit`.
+</div>
+
+**Want to play?** Download HawkBench, open **New Game** and choose your side and clock. The Windows bundle includes the engine and its trained neural network. You can play offline without an account or a separate download for the weights.
+
+**Already use a chess interface?** RustInHawk runs as a standalone UCI engine. Add it to your preferred interface, or use it with Fastchess for automated matches.
+
+[![HawkBench analyzing a position with mate in six, engine statistics and a move-by-move evaluation graph](HawkBench/docs/analysis.png)](HawkBench/README.md)
+
+*HawkBench in UCI Mode. The graph follows the selected move. Switch to User Mode to play, explore variations or review a game.*
+
+## Downloads
+
+Find **v2.0.0** on the [releases page](https://github.com/Ultra-Titan/RustInHawk/releases). Choose a binary archive for your system. GitHub’s **Source code** archives require a compiler.
+
+| What you want | Archive to look for |
+| --- | --- |
+| Windows desktop app with a board and engine | **`HawkBench-v2.0.0-windows-x86_64-baseline.zip`** |
+| Windows engine for an existing GUI | `RustInHawk-v2.0.0-windows-x86_64-baseline.zip` |
+| Windows with confirmed x86-64-v3 support | The corresponding `moderncpu.zip` for HawkBench or RustInHawk |
+| Linux x86-64 engine | `rustinhawk-x86_64-unknown-linux-gnu.tar.gz` |
+| macOS on Apple Silicon | `rustinhawk-aarch64-apple-darwin.tar.gz` |
+
+**Unsure about your CPU? Choose baseline.** It detects supported acceleration at runtime. The modern build requires the full x86-64-v3 instruction set. Neither Windows build requires AVX-VNNI.
+
+Windows needs the [Microsoft Visual C++ x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe). HawkBench also needs WebView2. Verify your archive against the matching release’s `SHA256SUMS.txt` with PowerShell’s `Get-FileHash <archive> -Algorithm SHA256`, Linux’s `sha256sum` or macOS’s `shasum -a 256`.
+
+## Quick start
+
+1. Extract the **whole HawkBench ZIP**. Keep `hawkbench.exe` and `rustinhawk.exe` together.
+2. Launch **`hawkbench.exe`**. In **User Mode**, press **Ctrl+N**, choose an opponent or **Pass & Play**, then pick your side and clock.
+3. Click a piece and its destination, or drag it. To make the engine easier to play, reduce **Strength** below 100. This control has no fixed Elo equivalent.
+
+| In HawkBench | Try this |
+| --- | --- |
+| **Free Analysis** | Move either side. Go back and play a different move to keep both continuations. |
+| **Board Editor** | Set up a position or paste a FEN. Import a PGN to replay a game. |
+| **Review** | Run a local review, select a move and compare it with the engine’s suggestion. |
+| **UCI Mode** | Press **Space** to analyze. Compare two engines or run a match, gauntlet, round-robin or sequential test (SPRT). |
+
+**F** flips the board. The **arrow keys** navigate the game. See the [HawkBench guide](HawkBench/README.md) for time controls, engine profiles and tournaments.
+
+## UCI setup
+
+In **Cute Chess**, open **Tools → Settings → Engines → Add**, select **UCI** and choose the extracted **engine** executable as the command. Leave arguments empty. Set **Threads** to 1 and **Hash** to 128 MiB for a single-thread test. Save the profile and select it as a player.
+
+For a terminal check, launch `./rustinhawk` (PowerShell on Windows uses `.\rustinhawk.exe`). A blank console is normal. Enter the following commands one line at a time, waiting for `uciok` after `uci` and `readyok` after `isready`.
 
 ```text
 uci
-isready
+setoption name Threads value 1
+setoption name Hash value 128
 ucinewgame
+isready
 position startpos moves e2e4
 go depth 12
 ```
 
-| Command | Behavior |
-| --- | --- |
-| `rustinhawk` or `rustinhawk --uci` | Start a UCI session |
-| `rustinhawk --perft` | Count legal move sequences from two positions |
-| `rustinhawk --bench` | Run the fixed single-thread search benchmark |
-| `rustinhawk --help` | Print usage |
-| `hawkbench` | Open the desktop workbench |
+The handshake identifies `id name RustInHawk 2.0` and `id author Ultra-Titan`. Black searches for a reply to 1.e4. Wait for `bestmove`, then enter `quit`. For continuous analysis use `go infinite` followed by `stop`.
 
-### HawkBench on Windows
+### Tournament settings
 
-Use stable Rust, MSVC build tools and WebView2. The interface is plain HTML, CSS and ES modules. No Node build is required. From the checkout root, build the engine first and start the development app.
+Use **Strength 100**, **Ponder off** and **OwnBook off**. Let the match runner supply the openings and clocks. Allocate threads and hash **per engine process**. For a repeating 40/15 control, the GUI supplies the remaining moves in each 15-minute period via `movestogo`. For 120+1 it sends the remaining time and a one-second increment.
 
-```powershell
-cargo build --release --locked
-cargo run --manifest-path HawkBench/Cargo.toml --locked
-```
+During pondering, clock cutoffs are suspended. After `ponderhit` the timer includes time since the original `go`, so a completed iteration may return immediately.
 
-The debug app also searches the root release directory. For distribution, place the two release executables together. The web assets are embedded. Only register trusted UCI executables. They run with your user permissions.
+<details>
+<summary><strong>All 13 UCI options, defaults and ranges</strong></summary>
 
-```powershell
-cargo build --release --locked
-cargo build --release --locked --manifest-path HawkBench/Cargo.toml
-Copy-Item HawkBench/target/release/hawkbench.exe target/release/hawkbench.exe
-.\target\release\hawkbench.exe
-```
-
-The root build is strictly headless UCI. For the desktop UI, launch `hawkbench` directly alongside `rustinhawk`.
-
-In either mode use F to flip, the arrow keys to navigate and Ctrl+C to copy FEN. Space toggles analysis. Right-drag annotates and Shift, Alt or Ctrl change the color. Editor imports main lines and nested PGN variations. Playing from an earlier move retains the previous continuation in Other lines. PGN export includes retained variations. Review uses depth 9 and requests MultiPV 2 when supported. Accuracy is the mean retained win probability (100 times one minus the mean nonnegative drop). Motifs and strength labels are heuristics. Local ratings are estimates against the selected target, not calibrated online ratings.
-
-Settings and match PGNs live under the app data directory. Tournament rounds run each pairing once, or twice with repeat. The first profile is the SPRT candidate. The score likelihood uses constrained multinomial frequencies and logistic Elo. Error bands and LOS use normal approximations. A tablebase download is opt-in and verifies files against the Lichess standard MD5 list. Only engines advertising SyzygyPath can use them.
-
-Opening names come from [Lichess chess-openings](https://github.com/lichess-org/chess-openings) (CC0). See [piece credits](HawkBench/ui/assets/pieces/LICENSE.txt) and the [Chessnut license](HawkBench/ui/assets/pieces/chessnut/LICENSE.txt).
-
-## Release Builds
-
-For a portable Windows x86-64 build, use the default Cargo configuration.
-
-```powershell
-cargo build --release --locked
-```
-
-The output is `target/release/rustinhawk.exe`. The executable contains the network. Syzygy files and opening books are optional.
-
-**Windows Runtime:** Release binaries link Microsoft's dynamic C++ runtime. If Windows reports a missing `VCRUNTIME140.dll`, install the latest Microsoft Visual C++ v14 Redistributable (x64): https://aka.ms/vc14/vc_redist.x64.exe
-
-## Build
-
-The oldest toolchain tested for this release is Rust 1.100.1 on Windows x86-64. Earlier versions are unverified. Install the Rust toolchain and a compatible linker. Build from the repository root with the checked-in lockfile.
-
-```sh
-cargo build --release --locked
-```
-
-A clean checkout uses the target's baseline CPU features. On x86-64, NNUE detects AVX2 at runtime, checks BMI1/BMI2 and POPCNT for the optimized accumulator path, and skips zero L2 input blocks in the sparse AVX2 head. Builds explicitly targeting AVX-VNNI use its dot product for the same sparse head. Baseline CPUs use scalar inference. Check local Cargo configuration and environment overrides before distributing binaries. A native build with `RUSTFLAGS="-C target-cpu=native"` is for the build machine only.
-
-## UCI settings
-
-Use `setoption name Threads value 4`, for example. Set options between searches.
+Set options between searches. Numeric options are UCI spins, booleans are checks, paths are strings and Clear Hash is a button.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -98,18 +103,90 @@ At the 50-move boundary, a rounded DTZ can leave the result uncertain. When the 
 
 For an optional external book, place a sorted Polyglot `book.bin` beside the executable or in the working directory. Alternatively specify its path with BookFile. Enable OwnBook in UCI. The external book is not distributed with RustInHawk.
 
-## Search and evaluation
+</details>
 
-Lazy SMP workers run iterative deepening with principal variation search, aspiration windows and a shared lockless four-way transposition table. Move ordering uses history tables. Six correction-history tables adjust static evaluation. The custom binary NNUE evaluator (`TTNN v3`, Layout 4) uses a lazy per-worker accumulator stack, 64 cached king orientations, clipped pairwise activations and eight material-dependent heads.
+## Playing strength
 
-- Quiescence verifies mobility before standing pat, including positions with immobilized non-pawn material.
-- Tactical quiescence and ProbCut generate queen and knight promotions. Main search and check evasions retain all four promotion choices.
-- TT score storage and reuse stop at halfmove clock 89. Earlier searches can still reach the fifty-move boundary.
-- `go mate N` accepts positive move counts (clamping values above 32 to 32) and limits iterative depth to at most `2*N - 1` plies. Failure to find a mate is inconclusive.
+**RustInHawk scored 60.0/100 against Koivisto 9.0** in a local Fastchess match. Each engine used one thread and 128 MiB of hash. The clock was 60 seconds plus 0.6 seconds per move, with openings from `UHO_4060_v4.epd`.
 
-### Custom binary NNUE format (`TTNN v3`, Layout 4) trainer contract
+| RustInHawk results | Wins | Draws | Losses | Points |
+| --- | ---: | ---: | ---: | ---: |
+| All games | 39 | 42 | 19 | **60/100** |
+| Excluding four time forfeits | 37 | 42 | 17 | **58/96** |
 
-`TTNN v3` is RustInHawk's custom binary NNUE weight format (magic bytes `TTNN`, version `3`, Layout `4`), storing 16 king-bucketed piece-square tables (`12,288` rows, `i16`), `1,488` unordered pawn-pair rows (`i16`), `63,688` directed threat rows (`i8`), a `512`-lane accumulator bias (`i16`), and `8` material-bucketed dense heads (`512 → 16 → 32 → 1`).
+Fastchess reported **+70.44 ± 39.03 Elo** relative to Koivisto and **99.99% LOS** (estimated likelihood of superiority) for the full match. The PGN records 77 adjudications, 19 normal endings and two time forfeits per engine. The operator attributed the four forfeits to system sleep. The PGN alone cannot establish the cause.
+
+**Rating context.** The author’s provisional single-CPU estimates are **3500–3550 for CCRL 40/15** and **3600–3650 for CCRL Blitz**. These are projections, not official CCRL or CEGT ratings. A single opponent at a different clock cannot establish either range. The match score above is the direct measurement.
+
+## Verification
+
+### Stability across six time controls
+
+The six completed Fastchess self-play suites recorded **514 normal game endings**, with no crashes, illegal-move losses or time forfeits. The separate Koivisto match is excluded. Clocks below use seconds.
+
+| Clock | Threads per side | Games |
+| --- | ---: | ---: |
+| 2 + 0.02 | 1 | 200 |
+| 5 + 0.05 | 4 | 100 |
+| 10 + 0.1 | 4 | 100 |
+| 30, sudden death | 1 | 50 |
+| 40 moves per 60 seconds | 4 | 50 |
+| 120 + 1 | 4 | 14 |
+
+Fastchess logged some incomplete mating lines during analysis. Those warnings did not terminate games. The author also reports over 10,000 internal tests without engine-caused forfeits, clock losses or illegal moves. The complete historical logs are unavailable for independent verification.
+
+### Release checks
+
+| Check | Recorded result |
+| --- | --- |
+| Engine on a fresh checkout without `book.bin` | 127 unit + 8 UCI integration tests passed |
+| Local Syzygy fixtures | 7 passed, bringing the engine total to **142/142** |
+| Fastchess UCI compliance | **40/40** |
+| HawkBench | 47 Rust and 4 User Mode tests passed |
+| Start position, perft depth 5 | **4,865,609** legal move sequences |
+| Kiwipete, perft depth 4 | **4,085,603** legal move sequences |
+| Embedded SB200, 44 positions, depth 12, one thread, 16 MiB | **4,537,735** search nodes |
+
+The Windows binary audit reproduced the same nodes, scores and best moves on **44/44 positions** across 27 timed runs. The shipped baseline and moderncpu builds reached median speeds of **655,931** and **662,153 nodes/s** respectively over three consecutive runs each on the test machine. The small difference falls within observed timing variation. Compare **nodes** for correctness and **NPS** for speed on the same hardware.
+
+### Reproduce the checks
+
+With a downloaded engine, run the last two commands from its folder, adjusting the executable path. From source, use stable Rust and a platform linker. The Windows build was tested with Rust 1.100.1 and MSVC.
+
+```sh
+cargo check --locked --all-targets
+cargo test --release --locked
+cargo build --release --locked
+./target/release/rustinhawk --perft
+./target/release/rustinhawk --bench
+```
+
+The default build embeds SB200 and has no desktop dependency. The release profile uses optimization level 3, fat LTO and one codegen unit. For a machine supporting x86-64-v3, the optional build command in a POSIX shell is `RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --locked`.
+
+For local tablebase tests, set `SYZYGY_PATH` and `SYZYGY_DTZ_PATH` to directories containing the required WDL and DTZ files, then run `cargo test --release --locked local_ -- --ignored`. The fixtures cover selected three-, four- and five-piece endings. Six and seven pieces require the corresponding files, lower material classes and a raised probe limit.
+
+## Architecture and training
+
+| Component | What it does |
+| --- | --- |
+| [Engine](src/README.md) | Rust 2021. Bitboards track pieces and multiplication-based magic tables generate sliding attacks without hardware PEXT. |
+| [Search](src/search/engine/) | Iterative deepening and principal variation search explore promising moves first. Static exchange evaluation estimates trades. Quiescence extends tactical sequences before evaluation. |
+| [Workers](src/search/engine/smp.rs) | Lazy SMP workers share a lockless four-way transposition table. Six correction histories adjust the network’s estimate during search. |
+| [Endgames](src/search/engine/syzygy.rs) | `shakmaty-syzygy` ranks root moves by distance to a zeroing move and probes win/draw/loss outcomes during search. |
+| [Desktop](HawkBench/README.md) | A separate Tauri 2 process with HTML, CSS and JavaScript. It communicates with engines over UCI. |
+
+### Embedded network
+
+`ttnn3_sb0200.nnue` is the trained SB200 evaluator. Its **46,787,776 bytes** (44.6 MiB) are included in the engine. RustInHawk’s custom binary NNUE format is **TTNN v3**, with magic `TTNN`, version 3, Layout 4 and a 160-byte header.
+
+For each side, the network combines piece locations, pawn relationships, attacks and defenses. After a move, the engine updates affected rows lazily. It checks active-row bounds before using 16-bit accumulation and falls back to exact 32-bit sums when necessary.
+
+The x86-64 runtime selects AVX2 with POPCNT/BMI1/BMI2, AVX2 alone or scalar inference. The sparse AVX2 head skips zero input blocks. AVX-VNNI requires an explicit compile-time target. Other architectures use scalar inference.
+
+<details>
+<summary><strong>Feature dimensions, binary layout and integer evaluation</strong></summary>
+
+The inputs comprise 16 king buckets × 768 piece-square rows, 1,488 unordered pawn-pair rows and 63,688 directed threat rows, with 512 lanes per perspective. Eight material heads each map 512 → 16 → 32 → 1.
 
 Use [features.rs](src/eval/features.rs) directly for the perspective transform, king map and block-local IDs. `dump_active_features(board, net)` returns sorted IDs for White and Black. Pawn pairs are unordered and include both colors. Threats are directed, include defenses and stop at the first occupied square. Kings block rays but never form threat endpoints.
 
@@ -128,38 +205,53 @@ All payload tensors are contiguous, little-endian and row-major. Write PSQ and P
 
 Sum active rows plus bias for each POV. Clamp the two halves to 0–255 and round the pairwise product with `(a * b + 256) >> 9` (0–127). Concatenate side to move first. Select `min(7, (piece_count - 2) / 4)` using integer division. Both hidden layers add bias before shifting right by 6 and clipping to 0–127. Compute `(dot + bias) * 400 / 16256` in signed 64-bit arithmetic with division toward zero and clamp to ±25,000 cp. Apply `cp * 65 / 100` with truncation toward zero to obtain the calibrated engine score.
 
-## v2.0.0 Verification & Release
+</details>
 
-| Windows headless check | Verified result |
+### Training and provenance
+
+The standalone [ttnn-trainer](trainer/README.md) pins [Bullet](https://github.com/jw1912/bullet/tree/e37db79ee3ee54be2a2f310004b1b82f3b60c0ca). It uses AdamW and a shared piece-square factorizer folded into all 16 buckets at export. CPU is the default and CUDA is optional. The exporter checks accumulator bounds. Run `cargo run --release --manifest-path trainer/Cargo.toml -- --verify-parity` to check feature IDs and integer evaluation.
+
+The author credits Leela Chess Zero training data. The Kaggle example uses May and June 2024 test80 binpacks. The repository contains neither the datasets nor an SB200 run manifest confirming the exact mix, record counts, training parameters or dataset permissions.
+
+**SB200 SHA-256**
+`23a28374f0dfbc7a4b9c96fea0cd6437236b786cb1aa7d1e422c4b051f55b8f5`
+
+## FAQ
+
+### Known limitations
+
+- RustInHawk supports standard chess and one principal variation. HawkBench can use Chess960 and MultiPV with engines that advertise those options.
+- No opening book or tablebase files ship with the engine. Tablebase probes use local storage and an outstanding disk read can still block.
+- Desktop CI covers Windows only. Apple Silicon runs the engine’s scalar evaluation path.
+- A bounded `go mate N` search can miss a mate. An unsuccessful search does not rule one out.
+
+### Troubleshooting
+
+| Symptom | What to do |
 | --- | --- |
-| Release build (`x86-64` & `x86-64-v3`) | `cargo check --locked --all-targets` and `cargo build --release --locked`, 0 warnings |
-| Automated tests (`cargo test --release --locked` + local Syzygy) | `142/142` passing (`127` unit, `8` UCI, `7` Syzygy) |
-| Start position / Kiwipete | `4,865,609` nodes at depth 5 / `4,085,603` at depth 4 |
-| Embedded SB200 bench (44 positions, depth 12, 1T, 16 MiB) | `4,537,735` nodes |
-| Fastchess UCI `--compliance` | `40/40` passed |
-| Multi-suite stability soak | `514` games, `0` abnormal terminations |
-| Anchor match vs. Koivisto 9.0 (`60+0.6`, 1T, 128 MB, `UHO_4060_v4.epd`) | `60.0/100` (`39W / 19L / 42D`, `+70.4 ± 39.0 Elo`, `LOS 99.99%`; 4 symmetric OS-sleep time forfeits, `37W / 17L / 42D` clean) |
+| A blank terminal opens | Launch `hawkbench.exe` for a board, or enter `uci` in the engine console. |
+| Windows reports missing `VCRUNTIME140.dll` | Install the [Microsoft x64 redistributable](https://aka.ms/vc14/vc_redist.x64.exe). |
+| Illegal instruction at startup | Switch to the baseline archive and check the CPU requirements. |
+| An external network fails to load | Check the full path and TTNN v3 Layout 4 format. Restore `EvalFile` to `<embedded>` for SB200. |
+| No tablebase hits | Point `SyzygyPath` at the directory holding `.rtbw` and `.rtbz` files. Check the registration message, piece limit and castling rights. |
 
-Conservative estimated strength from the Koivisto 9.0 anchor match (100 games, single-thread): **~3500–3550** CCRL 40/15 (1 CPU) / **~3600–3650** CCRL Blitz (1 CPU). These are indicative estimates only, not official rating-list results.
+### What do the terms mean?
 
-Run `cargo test --release --locked`, `cargo build --release --locked`, then run the engine with `--perft` and `--bench`.
+- **UCI** is the text protocol that connects the board to the engine.
+- **NNUE** is a neural network that can update a position’s score efficiently after a move.
+- **Perft** counts legal move sequences to check the chess rules.
+- **Bench** runs a fixed search workload. **NPS** measures nodes searched per second.
+- **Syzygy** tables store exact outcomes for covered endgames.
 
-Leave Ponder off for tournament testing. During a ponder search, the engine suspends the time cutoff. On a hit it counts time since the original go command, so it may immediately return a completed iteration.
+### How was AI used?
 
-Local Syzygy checks cover selected three-, four- and five-piece positions (KQvK, KBBvK and KBBNvK). Complete material inventories require separate verification. Six and seven pieces are supported with the necessary local files. SyzygyProbeLimit accepts 0-7 and defaults to 5. Registration counts WDL and DTZ files, which open lazily. Use fast local storage and include lower material classes.
+> I’m not a traditional programmer. My strengths are creative direction, breaking a problem into smaller parts and coordinating tools. I used AI extensively to help write and review code, diagnose problems and plan tests. I set the goals, chose which changes to keep and take responsibility for what I publish.
+> — Ultra-Titan
 
-Each version tag builds portable headless archives for Windows x86-64, Linux x86-64 and macOS arm64. Verify downloads against SHA256SUMS.txt. Distribute the GPL-3.0-only license and provide corresponding source from the matching tag, including the embedded weights, build instructions and lockfile. Supply external books and tablebases separately.
+## License and acknowledgements
 
-## Provenance and license
+Copyright © 2026 Ultra-Titan. Licensed under [GPL-3.0-only](LICENSE). When redistributing binaries, include the license and provide the corresponding source, including the embedded weights, lockfile and build instructions.
 
-Copyright © 2026 Ultra-Titan. RustInHawk is distributed under the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`).
+Thanks to **Koivisto 9.0** for the published match comparison, **Stockfish** for reference testing, **Fastchess** and **Cute Chess** for match and interface testing, **Bullet** for the training framework, **Leela Chess Zero** for training data and **shakmaty-syzygy** for endgame probing.
 
-## SB200 Network Model Card & Provenance
-
-Commit 7389f1c embedded the SB200 chess position evaluator in RustInHawk's custom binary NNUE format (`TTNN v3`, Layout 4: 16-bucket piece-square, pawn-pair and directed-threat features in 512 lanes per perspective, feeding eight material-dependent `512 → 16 → 32 → 1` heads with the 65% engine calibration described above).
-
-The trainer pins Bullet e37db79ee3ee54be2a2f310004b1b82f3b60c0ca. Its [Kaggle example](trainer/README.md) uses May and June 2024 test80 binpacks. The checkout lacks a run manifest confirming the actual dataset mix, record counts, training parameters and dataset permissions for SB200.
-
-The embedded `ttnn3_sb0200.nnue` is 46,787,776 bytes. Its SHA-256 is `23a28374f0dfbc7a4b9c96fea0cd6437236b786cb1aa7d1e422c4b051f55b8f5`. Training code lives in [trainer](trainer/).
-
-The repository excludes the training datasets.
+HawkBench uses [Lichess opening data](https://github.com/lichess-org/chess-openings) (CC0). See the [piece-set credits](HawkBench/ui/assets/pieces/LICENSE.txt) and [Chessnut license](HawkBench/ui/assets/pieces/chessnut/LICENSE.txt).

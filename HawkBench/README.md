@@ -2,6 +2,8 @@
 
 HawkBench is a standalone Tauri 2 application. It launches RustInHawk or another engine as a separate UCI process. The headless engine builds without Tauri. The desktop package has its own version (0.1.0) and lockfile. The v2.0.0 archive name identifies the bundled engine release.
 
+![HawkBench UCI Mode showing a mate score, move list and evaluation history](docs/analysis.png)
+
 ## Platform and build
 
 The desktop CI job tests Windows on `windows-latest`. Windows process supervision uses Job Objects behind `#[cfg(windows)]` in `src/main.rs` and `src/uci_pool.rs`. Linux and macOS desktop builds are unverified in CI. The engine's cross-platform jobs cover the headless binary only.
