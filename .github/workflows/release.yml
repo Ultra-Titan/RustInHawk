@@ -1,0 +1,70 @@
+name: Portable headless release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  package:
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, ext: '.exe' }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, ext: '' }
+          - { os: macos-15, target: aarch64-apple-darwin, ext: '' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default stable
+      - name: Verify native runner architecture
+        shell: bash
+        run: |
+          rustc -vV | grep -Fx 'host: ${{ matrix.target }}'
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Check perft and embedded SB200 single-thread benchmark
+        shell: pwsh
+        run: |
+          $perft = ./target/release/rustinhawk${{ matrix.ext }} --perft
+          $perft
+          if ($LASTEXITCODE -ne 0 -or
+              !($perft -cmatch '^Startpos perft\(5\):\s+4865609 nodes ') -or
+              !($perft -cmatch '^Kiwipete perft\(4\):\s+4085603 nodes ')) {
+            throw 'Perft regression'
+          }
+          $bench = ./target/release/rustinhawk${{ matrix.ext }} --bench
+          $bench
+          if ($LASTEXITCODE -ne 0 -or $bench -cnotcontains 'Total nodes: 4537735') {
+            throw 'Benchmark regression'
+          }
+
+      - name: Package engine and distribution notices
+        shell: bash
+        run: |
+          mkdir dist
+          cp LICENSE README.md target/release/rustinhawk${{ matrix.ext }} dist/
+          tar -czf rustinhawk-${{ matrix.target }}.tar.gz -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.target }}
+          path: rustinhawk-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: engine-*
+          merge-multiple: true
+      - name: Publish archives and checksums with the tagged source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum rustinhawk-*.tar.gz > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes rustinhawk-*.tar.gz SHA256SUMS.txt

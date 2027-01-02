@@ -1,13 +1,12 @@
 # Build output & local archives/benchmarks
 /target/
+/dist/
 /snapshots/
 /benchmarks/
 
-# Machine-specific Cargo flags (`-C target-cpu=native`)
-.cargo/config.toml
-
 # Large local opening book & match/training artifacts
 book.bin
+/config.json
 *.pgn
 *.log
 *.npy
@@ -16,4 +15,15 @@ book.bin
 *.zip
 *.exe
 
-/dist/
+# Local agent/tooling instructions
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+
+# Saved local notebooks & assets
+/rustinhawk-v4-train.html
+/rustinhawk-v4-train_files/
+
+# Unused old NNUE weights (keep active embedded release network tracked)
+/*.nnue
+!/ttnn3_sb0200.nnue

@@ -404,6 +404,8 @@ pub struct AttackTables {
     pub king_zone: [u64; 64],
     pub between: [[u64; 64]; 64],
     pub line: [[u64; 64]; 64],
+    /// Squares strictly past the second square, looking from the first.
+    pub ray_beyond: [[u64; 64]; 64],
     pub passed_mask: [[u64; 64]; 2],
     pub adjacent_files: [u64; 8],
     rook_magics: [MagicEntry; 64],
@@ -502,6 +504,7 @@ impl AttackTables {
         // Between and Line tables
         let mut between = [[0u64; 64]; 64];
         let mut line = [[0u64; 64]; 64];
+        let mut ray_beyond = [[0u64; 64]; 64];
         for s1 in 0..64u8 {
             for s2 in 0..64u8 {
                 if s1 == s2 {
@@ -535,6 +538,7 @@ impl AttackTables {
                         lr += sr;
                         lf += sf;
                     }
+                    ray_beyond[s1 as usize][s2 as usize] = ln & !(btw | sq_bb(s1) | sq_bb(s2));
                     let mut lr = r1 - sr;
                     let mut lf = f1 - sf;
                     while (0..8).contains(&lr) && (0..8).contains(&lf) {
@@ -557,6 +561,7 @@ impl AttackTables {
             king_zone,
             between,
             line,
+            ray_beyond,
             passed_mask,
             adjacent_files,
             rook_magics,

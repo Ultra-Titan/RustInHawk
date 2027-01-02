@@ -7,7 +7,7 @@ use crate::chess::bitboard::{Move, Piece, PieceKind};
 use crate::chess::board::Board;
 use crate::chess::movegen::{
     generate_captures, generate_evasions, generate_noisy, generate_quiets_append, is_pseudo_legal,
-    MoveList,
+    MoveList, MOVE_CAPACITY,
 };
 use crate::search::see::{captured_piece_kind, piece_value, see_ge, SEE_PAWN, SEE_PIECE_VALUES};
 
@@ -100,7 +100,7 @@ where
 /// `list[0..bad_len]` (`bad_len < cur` always holds, preserving unvisited moves and
 /// maintaining descending MVV-LVA + capture-history order automatically). At `QuietInit`,
 /// `list` is truncated to `bad_len` and `generate_quiets_append` writes quiets into
-/// `list[bad_len..end]` (`bad_len + quiets.len() <= 218 < 256` mathematically).
+/// `list[bad_len..end]` within the same capacity as the full pseudo-legal list.
 pub struct MovePicker {
     stage: Stage,
     tt_move: Move,
@@ -113,7 +113,7 @@ pub struct MovePicker {
     end: usize,
     bad_len: usize,
     list: MoveList,
-    scores: [MaybeUninit<i32>; 256],
+    scores: [MaybeUninit<i32>; MOVE_CAPACITY],
 }
 
 impl MovePicker {
@@ -141,7 +141,7 @@ impl MovePicker {
             end: 0,
             bad_len: 0,
             list: MoveList::new(),
-            scores: [const { MaybeUninit::uninit() }; 256],
+            scores: [const { MaybeUninit::uninit() }; MOVE_CAPACITY],
         }
     }
 
@@ -163,7 +163,7 @@ impl MovePicker {
             end: 0,
             bad_len: 0,
             list: MoveList::new(),
-            scores: [const { MaybeUninit::uninit() }; 256],
+            scores: [const { MaybeUninit::uninit() }; MOVE_CAPACITY],
         }
     }
 
@@ -181,7 +181,7 @@ impl MovePicker {
             end: 0,
             bad_len: 0,
             list: MoveList::new(),
-            scores: [const { MaybeUninit::uninit() }; 256],
+            scores: [const { MaybeUninit::uninit() }; MOVE_CAPACITY],
         }
     }
 
@@ -211,7 +211,7 @@ impl MovePicker {
 
     #[inline(always)]
     fn pick_best(&mut self) -> (Move, i32) {
-        debug_assert!(self.cur < self.end && self.end <= 256);
+        debug_assert!(self.cur < self.end && self.end <= MOVE_CAPACITY);
         let start = self.cur;
         let mut best_idx = start;
         let mut best_score = unsafe { self.scores[start].assume_init() };
@@ -538,6 +538,21 @@ mod tests {
     use super::*;
     use crate::chess::movegen::{find_legal_move_uci, generate_pseudo_legal};
     use std::collections::HashSet;
+
+    #[test]
+    fn oversized_position_picker_keeps_every_move() {
+        let board = Board::from_fen("QQQQQQnk/Q5nn/Q6Q/Q6Q/Q6Q/Q6Q/Q6Q/QQQQQQQK w - - 0 1").unwrap();
+        let mut pseudo = MoveList::new();
+        generate_pseudo_legal(&board, &mut pseudo);
+        assert!(pseudo.len() > 256);
+        let mut picker = MovePicker::new_main(Move::NONE, Move::NONE, Move::NONE, Move::NONE, false);
+        let mut seen = HashSet::new();
+        while let Some(picked) = picker.next(&board, |_| 0, |_, _, _| 0) {
+            assert!(seen.insert(picked.mv.0));
+        }
+        assert_eq!(seen.len(), pseudo.len());
+        assert!(pseudo.iter().all(|mv| seen.contains(&mv.0)));
+    }
 
     #[test]
     fn test_movepicker_order_no_dups_and_skip_quiets() {

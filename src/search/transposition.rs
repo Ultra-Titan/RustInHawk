@@ -214,7 +214,6 @@ impl TranspositionTable {
         self.buckets.len()
     }
 
-    #[cfg(any(test, feature = "gui"))]
     pub(crate) fn allocated_bytes(&self) -> usize {
         self.buckets.len() * std::mem::size_of::<TtBucket>()
     }

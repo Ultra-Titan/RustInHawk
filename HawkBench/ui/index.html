@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>HawkBench</title>
+    <link rel="stylesheet" href="css/layout.css" />
+    <link rel="stylesheet" href="css/board.css" />
+    <link rel="stylesheet" href="css/studio.css" />
+    <link rel="stylesheet" href="css/workbench.css" />
+    <link rel="stylesheet" href="css/play.css" />
+  </head>
+  <body>
+    <nav id="desktop" hidden></nav>
+    <header>
+      <div class="row">
+        <svg width="30" height="30" viewBox="0 0 64 64">
+          <path
+            fill="#f26522"
+            d="M4 10L52 18L61 32L44 28L28 56L23 34L38 27L19 27Z"
+          /></svg
+        ><strong>HawkBench</strong><span id="status"></span>
+      </div>
+      <div class="seg">
+        <button id="user">User Mode</button><button id="uci">UCI Mode</button>
+      </div>
+      <div id="tools" class="row"></div>
+    </header>
+    <main>
+      <div id="boardColumn">
+        <section id="stage">
+          <div id="frame">
+            <div class="plate" id="top"></div>
+            <div id="surface">
+              <div id="eval">
+                <div></div>
+                <b></b>
+              </div>
+              <div id="board"></div>
+              <svg id="marks" viewBox="0 0 800 800"></svg>
+              <div id="promote"></div>
+            </div>
+            <div class="plate" id="bottom"></div>
+            <nav id="actions"></nav>
+          </div>
+        </section>
+        <div id="dockGrip" class="grip" hidden></div>
+        <section id="dock" hidden></section>
+      </div>
+      <div id="split" class="grip" hidden></div>
+      <aside>
+        <nav id="tabs"></nav>
+        <article id="pane"></article>
+      </aside>
+    </main>
+    <div id="chartTip" class="tip"></div>
+    <dialog id="popup"></dialog>
+    <div id="toast" role="status"></div>
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

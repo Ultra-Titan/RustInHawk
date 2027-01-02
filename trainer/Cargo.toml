@@ -1,0 +1,16 @@
+[package]
+name = "ttnn-trainer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+
+[features]
+default = ["cpu"]
+cpu = ["bullet_lib/cpu"]
+cuda = ["bullet_lib/cuda"]
+
+[dependencies]
+bullet_lib = { git = "https://github.com/jw1912/bullet", rev = "e37db79ee3ee54be2a2f310004b1b82f3b60c0ca", default-features = false }
+sfbinpack = "0.6.0"
+rand = "0.9"

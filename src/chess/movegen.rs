@@ -5,15 +5,21 @@ use std::mem::MaybeUninit;
 use std::ops::{Index, IndexMut};
 use crate::chess::bitboard::*;
 use crate::chess::board::Board;
+// For n friendly pieces, each non-friendly target has at most eight ray
+// sources (including king and pawn moves), plus at most eight moves per
+// friendly knight across the board. Thus 8*(64-n)+8*n, plus at most
+// 8*3*3 extra promotion choices and two castles. Includes custom FENs.
+pub const MOVE_CAPACITY: usize = 8 * 64 + 8 * 3 * 3 + 2;
+
 pub struct MoveList {
-    moves: [MaybeUninit<Move>; 256],
+    moves: [MaybeUninit<Move>; MOVE_CAPACITY],
     len: usize,
 }
 impl MoveList {
     #[inline(always)]
     pub const fn new() -> Self {
         Self {
-            moves: [const { MaybeUninit::uninit() }; 256],
+            moves: [const { MaybeUninit::uninit() }; MOVE_CAPACITY],
             len: 0,
         }
     }
@@ -29,10 +35,8 @@ impl MoveList {
     }
     #[inline(always)]
     pub fn push(&mut self, mv: Move) {
-        if self.len < 256 {
-            self.moves[self.len].write(mv);
-            self.len += 1;
-        }
+        self.moves[self.len].write(mv);
+        self.len += 1;
     }
     #[inline(always)]
     pub fn len(&self) -> usize {
@@ -44,12 +48,12 @@ impl MoveList {
     }
     #[inline(always)]
     pub fn as_slice(&self) -> &[Move] {
-        debug_assert!(self.len <= 256);
+        debug_assert!(self.len <= MOVE_CAPACITY);
         unsafe { std::slice::from_raw_parts(self.moves.as_ptr() as *const Move, self.len) }
     }
     #[inline(always)]
     pub fn as_mut_slice(&mut self) -> &mut [Move] {
-        debug_assert!(self.len <= 256);
+        debug_assert!(self.len <= MOVE_CAPACITY);
         unsafe { std::slice::from_raw_parts_mut(self.moves.as_mut_ptr() as *mut Move, self.len) }
     }
     #[inline(always)]
@@ -1129,6 +1133,15 @@ pub fn has_legal_move(board: &mut Board) -> bool {
     let own = board.occ_color[us.index()];
     let enemy = board.occ_color[us.flip().index()];
     let occ = board.occ_all;
+    let king = board.king_sq(us);
+    let mut exits = atk.king_attacks(king) & !own;
+    while exits != 0 {
+        let to = pop_lsb(&mut exits);
+        // A captured piece on the destination cannot attack its own square.
+        if !board.is_square_attacked_with_occ(to, us.flip(), occ ^ sq_bb(king)) {
+            return true;
+        }
+    }
     let legal = |b: &mut Board, mv: Move| {
         b.make_move(mv);
         let ok = !b.in_check(us);
@@ -1136,7 +1149,6 @@ pub fn has_legal_move(board: &mut Board) -> bool {
         ok
     };
     for kind in [
-        PieceKind::King,
         PieceKind::Pawn,
         PieceKind::Knight,
         PieceKind::Bishop,
@@ -1464,16 +1476,16 @@ mod tests {
         assert!(!is_pseudo_legal(&promo_blk, Move::new(str_to_sq("f7").unwrap(), str_to_sq("f8").unwrap(), FLAG_PROMO_Q))); // occupied target
     }
     #[test]
-    fn test_movelist_push_caps_safely_above_256_moves() {
+    fn oversized_custom_position_keeps_all_moves() {
         let mut b =
             Board::from_fen("QQQQQQnk/Q5nn/Q6Q/Q6Q/Q6Q/Q6Q/Q6Q/QQQQQQQK w - - 0 1").unwrap();
         let mut pseudo = MoveList::new();
         generate_pseudo_legal(&b, &mut pseudo);
-        assert_eq!(pseudo.len(), 256);
+        assert!(pseudo.len() > 256);
 
         let mut legal = MoveList::new();
         generate_legal(&mut b, &mut legal);
-        assert_eq!(legal.len(), 256);
+        assert_eq!(legal.len(), pseudo.len());
     }
     #[test]
     fn test_find_legal_move_uci_non_ascii_safe() {

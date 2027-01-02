@@ -7,37 +7,43 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  RUSTFLAGS: "-C target-cpu=x86-64"
 
 jobs:
   headless:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, ext: '.exe' }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, ext: '' }
+          - { os: macos-15, target: aarch64-apple-darwin, ext: '' }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: rustup default stable
       - run: cargo check --locked --all-targets
-        env:
-          RUSTFLAGS: "-C target-cpu=x86-64"
       - run: cargo test --locked
-        env:
-          RUSTFLAGS: "-C target-cpu=x86-64"
+        if: runner.os == 'Windows'
+      - name: Verify native runner architecture
+        shell: bash
+        run: |
+          rustc -vV | grep -Fx 'host: ${{ matrix.target }}'
+      - run: cargo test --release --locked
       - run: cargo build --release --locked
-        env:
-          RUSTFLAGS: "-C target-cpu=x86-64"
-      - name: Check perft and frozen single-thread benchmark
+      - name: Check perft and embedded SB200 single-thread benchmark
         shell: pwsh
         run: |
-          $perft = .\target\release\rustinhawk.exe --perft
+          $perft = ./target/release/rustinhawk${{ matrix.ext }} --perft
           $perft
           if ($LASTEXITCODE -ne 0 -or
               !($perft -cmatch '^Startpos perft\(5\):\s+4865609 nodes ') -or
               !($perft -cmatch '^Kiwipete perft\(4\):\s+4085603 nodes ')) {
             throw 'Perft regression'
           }
-          $bench = .\target\release\rustinhawk.exe --bench
+          $bench = ./target/release/rustinhawk${{ matrix.ext }} --bench
           $bench
-          if ($LASTEXITCODE -ne 0 -or $bench -cnotcontains 'Total nodes: 3144397') {
+          if ($LASTEXITCODE -ne 0 -or $bench -cnotcontains 'Total nodes: 4537735') {
             throw 'Benchmark regression'
           }
 
@@ -47,9 +53,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup default stable
-      - run: cargo check --locked --features gui --all-targets
-        env:
-          RUSTFLAGS: "-C target-cpu=x86-64"
-      - run: cargo test --locked --features gui
+      - run: cargo test --locked --manifest-path HawkBench/Cargo.toml
         env:
           RUSTFLAGS: "-C target-cpu=x86-64"

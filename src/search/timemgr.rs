@@ -9,14 +9,14 @@ use crate::chess::bitboard::{Color, Move};
 use crate::chess::board::Board;
 use crate::search::{MATE_SCORE, MATE_THRESHOLD};
 
-/// Default UCI `Move Overhead` in milliseconds to cover GUI/pipe/OS latency.
+/// Default UCI `Move Overhead` in milliseconds to cover client, pipe and OS latency.
 pub const DEFAULT_MOVE_OVERHEAD_MS: u64 = 20;
 
 /// Power-of-two node mask for hot-path `Instant::now()` and atomic stop polling.
-/// Matches `Worker::check_stop`'s 2048-node cadence.
+/// Maximum batch size is 2,048 nodes. Workers shorten it near a limit.
 pub const NODE_CHECK_MASK: u64 = 2047;
 
-/// Extra cushion for Windows QPC / thread wakeup jitter and stdout flush.
+/// Reserved beyond Move Overhead for polling jitter, helper join and output flush.
 const DEFAULT_HARD_JITTER_MARGIN_MS: u64 = 3;
 
 /// Maximum iterative deepening depth (64); search ply stack depth is `MAX_PLY = 128`.
@@ -161,7 +161,7 @@ impl SearchLimits {
     }
 
     /// Parses a full UCI `go ...` token slice (where `tokens[0] == "go"`).
-    /// Handles negative clock values sent by lagging GUIs by clamping cleanly to `0`.
+    /// Rejects malformed limits before the implicit unlimited-search fallback.
     pub fn parse_uci_go(tokens: &[&str]) -> Result<Self, &'static str> {
         let mut limits = Self::default();
         let mut i = if tokens.first().copied() == Some("go") {
@@ -170,65 +170,48 @@ impl SearchLimits {
             0
         };
 
-        let parse_nonneg_u64 = |s: &str| -> Option<u64> {
-            s.parse::<i64>().ok().map(|v| v.max(0) as u64)
-        };
-
-        while i < tokens.len() {
-            match tokens[i] {
-                "mate" => {
-                    let n = tokens
-                        .get(i + 1)
-                        .and_then(|s| s.parse::<u32>().ok())
-                        .filter(|&n| n > 0)
-                        .map(|n| n.min((MAX_SEARCH_DEPTH / 2) as u32) as u8)
-                        .ok_or("mate requires a positive move count")?;
-                    limits.mate = Some(n);
-                    i += 1;
-                }
+        while let Some(&key) = tokens.get(i) {
+            i += 1;
+            match key {
                 "infinite" => limits.infinite = true,
                 "ponder" => limits.ponder = true,
-                "wtime" if i + 1 < tokens.len() => {
-                    limits.wtime_ms = parse_nonneg_u64(tokens[i + 1]);
-                    i += 1;
-                }
-                "btime" if i + 1 < tokens.len() => {
-                    limits.btime_ms = parse_nonneg_u64(tokens[i + 1]);
-                    i += 1;
-                }
-                "winc" if i + 1 < tokens.len() => {
-                    limits.winc_ms = parse_nonneg_u64(tokens[i + 1]).unwrap_or(0);
-                    i += 1;
-                }
-                "binc" if i + 1 < tokens.len() => {
-                    limits.binc_ms = parse_nonneg_u64(tokens[i + 1]).unwrap_or(0);
-                    i += 1;
-                }
-                "movestogo" if i + 1 < tokens.len() => {
-                    if let Ok(v) = tokens[i + 1].parse::<i64>() {
-                        limits.movestogo = Some(v.max(1) as u32);
+                "mate" | "depth" | "movestogo" | "nodes" | "movetime" | "wtime" | "btime"
+                | "winc" | "binc" => {
+                    let invalid = if key == "mate" {
+                        "mate requires a positive move count"
+                    } else {
+                        "Invalid or missing numeric go limit"
+                    };
+                    // Client time margins can produce signed clock values. Other
+                    // limits remain unsigned, including fixed movetime.
+                    let token = *tokens.get(i).ok_or(invalid)?;
+                    let clock = matches!(key, "wtime" | "btime" | "winc" | "binc");
+                    if token.starts_with('+') || (!clock && token.starts_with('-')) {
+                        return Err(invalid);
                     }
+                    let value = token.parse::<i64>().map_err(|_| invalid)?.max(0) as u64;
                     i += 1;
-                }
-                "movetime" if i + 1 < tokens.len() => {
-                    limits.movetime_ms = parse_nonneg_u64(tokens[i + 1]);
-                    i += 1;
-                }
-                "depth" if i + 1 < tokens.len() => {
-                    if let Ok(d) = tokens[i + 1].parse::<u32>() {
-                        limits.depth = Some(d.clamp(1, MAX_SEARCH_DEPTH as u32) as u8);
+                    match key {
+                        "wtime" => limits.wtime_ms = Some(value),
+                        "btime" => limits.btime_ms = Some(value),
+                        "winc" => limits.winc_ms = value,
+                        "binc" => limits.binc_ms = value,
+                        "movetime" => limits.movetime_ms = Some(value),
+                        "movestogo" if value == 0 => limits.movestogo = None,
+                        _ if value == 0 => return Err(invalid),
+                        "nodes" => limits.nodes = Some(value),
+                        _ => {
+                            let count = u32::try_from(value).map_err(|_| invalid)?;
+                            match key {
+                                "depth" => limits.depth = Some(count.min(MAX_SEARCH_DEPTH.into()) as u8),
+                                "mate" => limits.mate = Some(count.min((MAX_SEARCH_DEPTH / 2).into()) as u8),
+                                _ => limits.movestogo = Some(count),
+                            }
+                        }
                     }
-                    i += 1;
-                }
-                "nodes" if i + 1 < tokens.len() => {
-                    if let Ok(n) = tokens[i + 1].parse::<u64>() {
-                        limits.nodes = Some(n.max(1));
-                    }
-                    i += 1;
                 }
                 _ => {}
             }
-            i += 1;
         }
 
         if !limits.infinite
@@ -408,9 +391,9 @@ struct SharedClock {
 }
 
 impl SharedClock {
-    fn new(stop_flag: Arc<AtomicBool>, pondering: Arc<AtomicBool>, hard_limit_ms: u64) -> Self {
+    fn new(start_instant: Instant, stop_flag: Arc<AtomicBool>, pondering: Arc<AtomicBool>, hard_limit_ms: u64) -> Self {
         Self {
-            start_instant: Instant::now(),
+            start_instant,
             stop_flag,
             pondering,
             hard_limit_ms: AtomicU64::new(hard_limit_ms),
@@ -438,12 +421,40 @@ pub struct HardLimitHandle {
 }
 
 impl HardLimitHandle {
+    // Search deadlines already reserve Move Overhead and teardown jitter.
+    // Leave additional slack for a cold synchronous table read, including
+    // during ponder where a hit can activate the deadline at any moment.
+    pub(super) fn allows_tablebase_io(&self) -> bool {
+        self.allows_tablebase_io_at(self.elapsed_ms())
+    }
+
+    fn allows_tablebase_io_at(&self, elapsed: u64) -> bool {
+        const MIN_IO_BUDGET_MS: u64 = 100;
+        let hard = self.shared.hard_limit_ms.load(Ordering::Relaxed);
+        !self.is_stopped()
+            && (hard == UNBOUNDED || hard.saturating_sub(elapsed) >= MIN_IO_BUDGET_MS)
+    }
+
     #[inline]
     pub(super) fn poll_stride(&self, published: u64) -> u64 {
+        self.poll_stride_at(published, self.shared.elapsed_ms())
+    }
+
+    #[inline]
+    pub(super) fn poll_stride_at(&self, published: u64, elapsed: u64) -> u64 {
         if self.node_limit.saturating_sub(published) <= 65_536 {
-            1
-        } else {
-            NODE_CHECK_MASK + 1
+            return 1;
+        }
+        let hard = self.shared.hard_limit_ms.load(Ordering::Relaxed);
+        if hard == UNBOUNDED {
+            return NODE_CHECK_MASK + 1;
+        }
+        // Bound the work between polls as the reserved teardown window approaches.
+        match hard.saturating_sub(elapsed) {
+            0..=2 => 16,
+            3..=8 => 64,
+            9..=32 => 256,
+            _ => NODE_CHECK_MASK + 1,
         }
     }
 
@@ -453,30 +464,7 @@ impl HardLimitHandle {
     /// external `stop_flag` only when `(nodes & NODE_CHECK_MASK) == 0`.
     #[inline(always)]
     pub fn check_hard_limit(&self, nodes: u64) -> bool {
-        if (nodes & NODE_CHECK_MASK) != 0 {
-            return false;
-        }
-
-        if self.shared.stop_flag.load(Ordering::Acquire) {
-            return true;
-        }
-
-        if self.shared.pondering.load(Ordering::Acquire) {
-            return false;
-        }
-
-        if self.node_limit != UNBOUNDED && nodes >= self.node_limit {
-            self.shared.stop_flag.store(true, Ordering::Release);
-            return true;
-        }
-
-        let hard_ms = self.shared.hard_limit_ms.load(Ordering::Relaxed);
-        if hard_ms != UNBOUNDED && self.shared.elapsed_ms() >= hard_ms {
-            self.shared.stop_flag.store(true, Ordering::Release);
-            return true;
-        }
-
-        false
+        (nodes & NODE_CHECK_MASK) == 0 && self.check_hard_limit_unmasked(nodes)
     }
 
     /// Unmasked hard-limit check for callers that enforce their own local node polling
@@ -495,13 +483,12 @@ impl HardLimitHandle {
             return true;
         }
 
-        if self.shared.pondering.load(Ordering::Acquire) {
-            return false;
-        }
-
         if self.node_limit != UNBOUNDED && total_nodes >= self.node_limit {
             self.shared.stop_flag.store(true, Ordering::Release);
             return true;
+        }
+        if self.shared.pondering.load(Ordering::Acquire) {
+            return false;
         }
 
         let hard_ms = self.shared.hard_limit_ms.load(Ordering::Relaxed);
@@ -516,30 +503,7 @@ impl HardLimitHandle {
     /// Deterministic variant taking an explicit `elapsed_ms` (used for testing).
     #[inline(always)]
     pub fn check_hard_limit_at(&self, nodes: u64, elapsed_ms: u64) -> bool {
-        if (nodes & NODE_CHECK_MASK) != 0 {
-            return false;
-        }
-
-        if self.shared.stop_flag.load(Ordering::Acquire) {
-            return true;
-        }
-
-        if self.shared.pondering.load(Ordering::Acquire) {
-            return false;
-        }
-
-        if self.node_limit != UNBOUNDED && nodes >= self.node_limit {
-            self.shared.stop_flag.store(true, Ordering::Release);
-            return true;
-        }
-
-        let hard_ms = self.shared.hard_limit_ms.load(Ordering::Relaxed);
-        if hard_ms != UNBOUNDED && elapsed_ms >= hard_ms {
-            self.shared.stop_flag.store(true, Ordering::Release);
-            return true;
-        }
-
-        false
+        (nodes & NODE_CHECK_MASK) == 0 && self.check_hard_limit_unmasked_at(nodes, elapsed_ms)
     }
 
     #[inline(always)]
@@ -571,6 +535,7 @@ pub struct TimeController {
     move_overhead_ms: AtomicU64,
     hard_jitter_margin_ms: AtomicU64,
     state: Mutex<PersistentTimeState>,
+    setup_ms: AtomicU64,
     pondering: Arc<AtomicBool>,
 }
 
@@ -586,6 +551,7 @@ impl TimeController {
             move_overhead_ms: AtomicU64::new(config.move_overhead_ms),
             hard_jitter_margin_ms: AtomicU64::new(config.hard_jitter_margin_ms),
             state: Mutex::new(PersistentTimeState::new()),
+            setup_ms: AtomicU64::new(0),
             pondering: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -606,8 +572,38 @@ impl TimeController {
         }
     }
 
+    pub(super) fn record_setup(&self, elapsed_ms: u64) {
+        self.setup_ms.store(elapsed_ms, Ordering::Relaxed);
+    }
+
+    /// If another dispatch like the last one would spend the remaining
+    /// reserve, respond on the input thread. Do not reuse a stale stall
+    /// indefinitely: each skipped dispatch halves the estimate.
+    pub(crate) fn dispatch_too_late(
+        &self, limits: &SearchLimits, side: Color, elapsed_ms: u64,
+    ) -> bool {
+        if !limits.is_clock_managed() || limits.ponder {
+            return false;
+        }
+        let remaining = match side {
+            Color::White => limits.wtime_ms,
+            Color::Black => limits.btime_ms,
+        };
+        let Some(remaining) = remaining else { return false };
+        let cfg = self.config();
+        let setup = self.setup_ms.load(Ordering::Relaxed);
+        let reserve = cfg.move_overhead_ms.saturating_add(cfg.hard_jitter_margin_ms)
+            .saturating_add(elapsed_ms).saturating_add(setup);
+        if remaining <= reserve {
+            self.setup_ms.store(setup / 2, Ordering::Relaxed);
+            return true;
+        }
+        false
+    }
+
     /// Resets cross-move state on UCI `ucinewgame`.
     pub fn reset(&self) {
+        self.setup_ms.store(0, Ordering::Relaxed);
         if let Ok(mut st) = self.state.lock() {
             st.reset();
         }
@@ -627,6 +623,12 @@ impl TimeController {
         ctx: GameContext,
         stop_flag: Arc<AtomicBool>,
     ) -> TimeManager {
+        self.start_search_at(limits, ctx, stop_flag, Instant::now())
+    }
+
+    pub(super) fn start_search_at(
+        &self, limits: SearchLimits, ctx: GameContext, stop_flag: Arc<AtomicBool>, received: Instant,
+    ) -> TimeManager {
         let snapshot = self
             .state
             .lock()
@@ -634,6 +636,7 @@ impl TimeController {
             .unwrap_or_else(|_| PersistentTimeState::new());
         self.pondering.store(limits.ponder, Ordering::Release);
         TimeManager::with_ponder_signal(
+            received,
             limits,
             ctx,
             self.config(),
@@ -697,6 +700,7 @@ impl TimeManager {
         stop_flag: Arc<AtomicBool>,
     ) -> Self {
         Self::with_ponder_signal(
+            Instant::now(),
             limits,
             ctx,
             config,
@@ -707,6 +711,7 @@ impl TimeManager {
     }
 
     fn with_ponder_signal(
+        received: Instant,
         limits: SearchLimits,
         ctx: GameContext,
         config: TimeManagerConfig,
@@ -789,7 +794,7 @@ impl TimeManager {
                 None
             };
 
-        let shared = Arc::new(SharedClock::new(stop_flag, pondering, hard_limit_ms));
+        let shared = Arc::new(SharedClock::new(received, stop_flag, pondering, hard_limit_ms));
 
         Self {
             limits,
@@ -825,59 +830,13 @@ impl TimeManager {
     /// Hot-path hard limit check for the main search thread.
     #[inline(always)]
     pub fn check_hard_limit(&self, nodes: u64) -> bool {
-        if (nodes & NODE_CHECK_MASK) != 0 {
-            return false;
-        }
-
-        if self.shared.stop_flag.load(Ordering::Acquire) {
-            return true;
-        }
-
-        if self.shared.pondering.load(Ordering::Acquire) {
-            return false;
-        }
-
-        if self.node_limit != UNBOUNDED && nodes >= self.node_limit {
-            self.shared.stop_flag.store(true, Ordering::Release);
-            return true;
-        }
-
-        let hard_ms = self.shared.hard_limit_ms.load(Ordering::Relaxed);
-        if hard_ms != UNBOUNDED && self.shared.elapsed_ms() >= hard_ms {
-            self.shared.stop_flag.store(true, Ordering::Release);
-            return true;
-        }
-
-        false
+        self.hard_handle().check_hard_limit(nodes)
     }
 
     /// Deterministic hard-limit check with caller-supplied `elapsed_ms`.
     #[inline(always)]
     pub fn check_hard_limit_at(&self, nodes: u64, elapsed_ms: u64) -> bool {
-        if (nodes & NODE_CHECK_MASK) != 0 {
-            return false;
-        }
-
-        if self.shared.stop_flag.load(Ordering::Acquire) {
-            return true;
-        }
-
-        if self.shared.pondering.load(Ordering::Acquire) {
-            return false;
-        }
-
-        if self.node_limit != UNBOUNDED && nodes >= self.node_limit {
-            self.shared.stop_flag.store(true, Ordering::Release);
-            return true;
-        }
-
-        let hard_ms = self.shared.hard_limit_ms.load(Ordering::Relaxed);
-        if hard_ms != UNBOUNDED && elapsed_ms >= hard_ms {
-            self.shared.stop_flag.store(true, Ordering::Release);
-            return true;
-        }
-
-        false
+        self.hard_handle().check_hard_limit_at(nodes, elapsed_ms)
     }
 
     /// Transitions this search out of `ponder` mode into live timed mode.
@@ -942,6 +901,10 @@ impl TimeManager {
         }
     }
 
+    // Centipawn feedback thresholds for calibrated Layout 4 scores.
+    const CALM_DROP: i32 = 24;
+    const JUMP_THRESHOLD: i32 = 64;
+
     /// Soft-bound evaluation called **only** between completed iterative deepening depths.
     /// Dynamically adapts `optimum_ms` from root node distribution (`nodesTm`), stability,
     /// `falling_eval`, volatility, and opponent time-trouble exploitation.
@@ -976,14 +939,12 @@ impl TimeManager {
             return true;
         }
 
-        // 3. While pondering, never abort on time, single move, or mate.
-        if self.shared.pondering.load(Ordering::Acquire) {
-            return false;
-        }
-
-        // 4. Node limit enforcement.
+        // Pondering suppresses clock limits, never explicit work budgets.
         if self.node_limit != UNBOUNDED && feedback.total_nodes >= self.node_limit {
             return true;
+        }
+        if self.shared.pondering.load(Ordering::Acquire) {
+            return false;
         }
 
         // 5. Infinite analysis or pure FixedDepth mode never stops early on time.
@@ -1013,8 +974,8 @@ impl TimeManager {
         if feedback.depth >= 7
             && self.best_move_stability >= 5
             && best_move_fraction >= 0.88
-            && iter_drop <= 15
-            && move_drop <= 25
+            && iter_drop <= Self::CALM_DROP
+            && move_drop <= 40
         {
             let easy_target = (self.base_optimum_ms.saturating_mul(35) / 100).max(1);
             if elapsed_ms >= easy_target {
@@ -1100,11 +1061,11 @@ impl TimeManager {
         // (c) Falling evaluation (`falling_eval`) & score volatility.
         // Uses both previous depth AND cross-move `prev_move_score` (active even on Depths 1-4).
         let eff_drop = (iter_drop as f64 + 0.55 * (move_drop as f64)).min(320.0);
-        let falling_eval_factor = if eff_drop > 15.0 {
-            (1.0 + (eff_drop - 15.0) / 140.0).clamp(1.0, 1.80)
-        } else if iter_jump > 40 {
+        let falling_eval_factor = if eff_drop > f64::from(Self::CALM_DROP) {
+            (1.0 + (eff_drop - f64::from(Self::CALM_DROP)) / 224.0).clamp(1.0, 1.80)
+        } else if iter_jump > Self::JUMP_THRESHOLD {
             // Sudden upward tactical jump: spend slightly more to confirm it isn't a mirage.
-            (1.0 + ((iter_jump - 40) as f64) / 300.0).clamp(1.0, 1.25)
+            (1.0 + f64::from(iter_jump - Self::JUMP_THRESHOLD) / 480.0).clamp(1.0, 1.25)
         } else if iter_drop == 0 && move_drop == 0 && self.best_move_stability >= 3 {
             0.95
         } else {
@@ -1121,7 +1082,7 @@ impl TimeManager {
             && self.opp_inc_ms <= 500
             && self.our_time_ms > self.opp_time_ms.saturating_mul(3)
             && feedback.legal_moves > 1
-            && feedback.score_cp.abs() < 500
+            && feedback.score_cp.abs() < 800
         {
             self.last_opp_boost_applied = true;
             let severity = (5_000u64.saturating_sub(self.opp_time_ms) as f64) / 5_000.0;
@@ -1356,6 +1317,33 @@ mod tests {
             &PersistentTimeState::new(),
             Arc::new(AtomicBool::new(false)),
         )
+    }
+
+    #[test]
+    fn tablebase_budget_tracks_remaining_hard_time() {
+        for limits in [SearchLimits::fixed_depth(8), SearchLimits::fixed_nodes(500),
+                       SearchLimits::infinite()] {
+            let h = make_tm(limits, midgame_ctx()).hard_handle();
+            assert!(h.allows_tablebase_io_at(1_000_000));
+            h.shared.stop_flag.store(true, Ordering::Release);
+            assert!(!h.allows_tablebase_io_at(0));
+        }
+        for ms in [20, 100] {
+            let h = make_tm(SearchLimits::fixed_time_ms(ms), midgame_ctx()).hard_handle();
+            assert!(!h.allows_tablebase_io_at(0));
+            assert!(!h.is_stopped());
+        }
+        for ms in [50, 120_000] {
+            let limits = SearchLimits { wtime_ms: Some(ms), btime_ms: Some(ms),
+                infinite: false, ..SearchLimits::infinite() };
+            let tm = make_tm(limits, midgame_ctx());
+            let h = tm.hard_handle();
+            assert_eq!(h.allows_tablebase_io_at(0), ms == 120_000);
+            if ms == 120_000 {
+                assert!(h.allows_tablebase_io_at(tm.maximum_ms() - 100));
+                assert!(!h.allows_tablebase_io_at(tm.maximum_ms() - 99));
+            }
+        }
     }
 
     // Cyclic controls scaling at mtg = 40, 10, 3, 1.
@@ -1635,6 +1623,27 @@ mod tests {
         );
     }
 
+    #[test]
+    fn calibrated_score_feedback_only_stretches_beyond_the_threshold() {
+        let limits = SearchLimits::clock(60_000, 60_000, 1_000, 1_000, None);
+        let mut tm = make_tm(limits, midgame_ctx());
+        let base = tm.base_optimum_ms();
+        // Neutral node distribution and no best-move changes isolate the score factor.
+        for (score_cp, factor) in [(-24, 1.0), (-80, 1.25), (64, 1.0), (112, 1.10)] {
+            let feedback = DepthFeedback {
+                depth: 4,
+                best_move: dummy_move("e2", "e4"),
+                score_cp,
+                total_nodes: 100_000,
+                best_move_nodes: 65_000,
+                legal_moves: 28,
+                aspiration_researches: 0,
+            };
+            tm.update_dynamic_optimum(&feedback, Some(0));
+            assert_eq!(tm.optimum_ms(), (base as f64 * factor).round() as u64);
+        }
+    }
+
     // Opponent time-trouble boost.
     #[test]
     fn test_opponent_time_trouble_exploitation() {
@@ -1680,14 +1689,13 @@ mod tests {
         let _ = tm_close_clock.should_stop_soft_at(&neutral_fb, 10);
         assert!(!tm_close_clock.opp_time_trouble_boost_active());
 
-        // Guard 3: Already crushing/lost (`score.abs() >= 500`) -> must NOT trigger
-        let mut tm_decided = make_tm(SearchLimits::clock(30_000, 2_000, 0, 0, None), ctx);
-        let decided_fb = DepthFeedback {
-            score_cp: 650,
-            ..neutral_fb
-        };
-        let _ = tm_decided.should_stop_soft_at(&decided_fb, 10);
-        assert!(!tm_decided.opp_time_trouble_boost_active());
+        // Guard 3: the boost ends at 800 cp in either direction.
+        for score_cp in [-800, -799, 799, 800] {
+            let mut tm = make_tm(SearchLimits::clock(30_000, 2_000, 0, 0, None), ctx);
+            let fb = DepthFeedback { score_cp, ..neutral_fb };
+            let _ = tm.should_stop_soft_at(&fb, 10);
+            assert_eq!(tm.opp_time_trouble_boost_active(), score_cp.abs() < 800);
+        }
 
         // Guard 4: Even at mtg == 1 near maximum_ms, boost must NEVER exceed maximum_ms
         let mut tm_mtg1 = make_tm(SearchLimits::clock(30_000, 1_000, 0, 0, Some(1)), ctx);
@@ -1827,15 +1835,31 @@ mod tests {
 
     // UCI `go` parsing and persistent state reset.
     #[test]
+    fn uci_clock_margins_and_sudden_death() {
+        let parse = |cmd: &str| SearchLimits::parse_uci_go(&cmd.split_whitespace().collect::<Vec<_>>());
+        let lim = parse("go wtime -5 btime 1000 winc 100 binc 100").unwrap();
+        assert_eq!((lim.wtime_ms, lim.btime_ms), (Some(0), Some(1000)));
+        assert_eq!((lim.winc_ms, lim.binc_ms), (100, 100));
+        let lim = parse("go wtime 1000 btime 1000 movestogo 0").unwrap();
+        assert!(lim.is_clock_managed());
+        assert_eq!(lim.movestogo, None);
+        let lim = parse("go wtime 1 btime -2 winc -3 binc -4").unwrap();
+        assert_eq!((lim.btime_ms, lim.winc_ms, lim.binc_ms), (Some(0), 0, 0));
+        for bad in ["depth -1", "nodes -1", "mate -1", "movetime -1", "movestogo -1", "wtime -x"] {
+            assert!(parse(&format!("go {bad}")).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn test_uci_go_parsing_and_persistent_reset() {
         let tokens: Vec<&str> =
-            "go ponder wtime 120000 btime -50 winc 1000 binc 500 movestogo 40 nodes 500000"
+            "go ponder wtime 120000 btime 0 winc 1000 binc 500 movestogo 40 nodes 500000"
                 .split_whitespace()
                 .collect();
         let lim = SearchLimits::parse_uci_go(&tokens).unwrap();
         assert!(lim.ponder);
         assert_eq!(lim.wtime_ms, Some(120_000));
-        assert_eq!(lim.btime_ms, Some(0)); // Negative clock clamped safely to 0
+        assert_eq!(lim.btime_ms, Some(0));
         assert_eq!(lim.winc_ms, 1_000);
         assert_eq!(lim.binc_ms, 500);
         assert_eq!(lim.movestogo, Some(40));
@@ -1853,6 +1877,33 @@ mod tests {
     }
 
     #[test]
+    fn low_clock_accounts_for_recent_dispatch_and_recovers() {
+        let controller = TimeController::default();
+        let mut limits = SearchLimits::clock(35, 500, 12, 12, None);
+        controller.record_setup(18);
+        assert!(!controller.dispatch_too_late(&limits, Color::Black, 0));
+        limits.ponder = true;
+        assert!(!controller.dispatch_too_late(&limits, Color::White, 0));
+        limits.ponder = false;
+        assert!(controller.dispatch_too_late(&limits, Color::White, 0));
+        assert!(!controller.dispatch_too_late(&limits, Color::White, 0));
+        controller.record_setup(50);
+        controller.reset();
+        assert!(!controller.dispatch_too_late(&limits, Color::White, 0));
+        assert!(controller.dispatch_too_late(&limits, Color::White, 15));
+    }
+
+    #[test]
+    fn clock_polling_tracks_work_and_time_limits() {
+        let handle = make_tm(SearchLimits::fixed_time_ms(4), midgame_ctx()).hard_handle();
+        assert_eq!(handle.poll_stride(0), 16);
+        let handle = make_tm(SearchLimits::infinite(), midgame_ctx()).hard_handle();
+        assert_eq!(handle.poll_stride(0), NODE_CHECK_MASK + 1);
+        let handle = make_tm(SearchLimits::fixed_nodes(70_000), midgame_ctx()).hard_handle();
+        assert_eq!(handle.poll_stride(5_000), 1);
+    }
+
+    #[test]
     fn test_ponder_node_limit_and_depth_clamp() {
         let tokens: Vec<&str> = "go ponder nodes 50000".split_whitespace().collect();
         let lim = SearchLimits::parse_uci_go(&tokens).unwrap();
@@ -1864,15 +1915,9 @@ mod tests {
         let tm = controller.start_search(lim, midgame_ctx(), Arc::clone(&stop_flag));
         let handle = tm.hard_handle();
 
-        // While pondering, node_limit must NOT abort the search.
-        assert!(!handle.check_hard_limit_at(65_536, 100_000));
-        assert!(!handle.check_hard_limit_unmasked_at(60_000, 100_000));
-        assert!(!stop_flag.load(Ordering::Acquire));
-
-        // Once ponderhit arrives, node_limit enforces immediately.
-        controller.on_ponderhit();
-        assert!(handle.check_hard_limit_at(65_536, 0));
-        assert!(handle.check_hard_limit_unmasked_at(60_000, 0));
+        assert!(!handle.check_hard_limit_unmasked_at(49_999, 100_000));
+        assert!(handle.check_hard_limit_unmasked_at(50_000, 100_000));
+        assert!(stop_flag.load(Ordering::Acquire));
 
         // Large depth clamps cleanly instead of overflowing u8 into infinite search.
         let depth_tokens: Vec<&str> = "go depth 300".split_whitespace().collect();

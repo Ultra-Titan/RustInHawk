@@ -1,4 +1,6 @@
-//! Search subsystem: Lazy SMP PVS engine, move picker, histories, TT, SEE, and time manager.
+//! Search interface for UCI and the fixed benchmark.
+//! The engine owns sessions and workers. Move ordering combines the staged
+//! picker, histories and exchange tests. Workers share the table and stop limits.
 
 pub mod engine;
 pub mod heuristics;

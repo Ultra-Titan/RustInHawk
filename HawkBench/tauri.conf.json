@@ -1,0 +1,29 @@
+{
+  "productName": "HawkBench",
+  "version": "0.1.0",
+  "identifier": "org.rustinhawk.hawkbench",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "HawkBench",
+        "width": 1360,
+        "height": 846,
+        "minWidth": 1020,
+        "minHeight": 640
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/icon.ico"
+    ]
+  }
+}

@@ -1,0 +1,2 @@
+# Keep the target's portable baseline. Opt into native code via RUSTFLAGS
+# only for local benchmarks. NNUE dispatches CPU-specific kernels at runtime.

@@ -1,0 +1,44 @@
+/* User workspace. The desktop mode hides both the tabs and the launch action. */
+#tools #newGame { min-height: 32px; font-size: 13px; padding-inline: 14px; }
+#tabs:not([hidden]) { display: grid; grid-template-columns: auto auto auto auto; padding: 0 8px; }
+#tabs:not([hidden]) button { padding: 0 5px; font-size: clamp(12px, 1vw, 14px); white-space: nowrap; }
+#gameSetup {
+  width: min(494px, 92vw);
+  max-height: 92vh;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+#gameSetup::backdrop { background: #080d1677; }
+#gameSetup .head { padding: 14px 22px; border-bottom: 1px solid var(--line); }
+#gameSetup .content { padding: 18px 22px 22px; overflow: auto; min-height: 0; gap: 14px; }
+#gameSetup h2 { font-size: 20px; }
+#gameSetup .side button { flex: 1; }
+#gameSetup .quickGame { display: grid; grid-template-columns: 1.4fr repeat(5, 1fr); gap: 5px; }
+#gameSetup .quickGame button { padding: 0 4px; min-height: 32px; font-size: 12px; }
+#gameSetup #customFen { font: 13px/1.5 ui-monospace, monospace; resize: vertical; }
+#gameSetup #setupError:empty { display: none; }
+#gameSetup #beginGame { min-height: 43px; }
+#gameSetup #addPlayer { align-self: flex-start; background: transparent; padding: 0; color: var(--sub); }
+#gameSetup #addPlayer:hover { color: var(--ink); }
+#pane:has(.copyTools) { gap: 13px; padding: 18px; }
+#pane .copyTools { padding-top: 12px; border-top: 1px solid var(--line); }
+#pane .copyTools button, #pane:has(.reading) .equal button { padding: 0 6px; font-size: 13px; }
+#pane .intro p { color: var(--sub); margin-top: 6px; }
+#pane .resumeGame { border-left: 3px solid var(--accent); justify-content: flex-start; }
+#pane .reading { border: 1px solid var(--line); background: var(--high); padding: 14px; border-radius: 5px; }
+#readingScore { font-size: 18px; font-variant-numeric: tabular-nums; }
+#readingStats { font-variant-numeric: tabular-nums; }
+#readingPV { font: 13px/1.7 ui-monospace, monospace; overflow-wrap: anywhere; height: 3.4em; overflow: auto; }
+#pane .reading .setting { padding-top: 9px; border-top: 1px solid var(--line); }
+#pane:has(#returnEditor) #valid { overflow-wrap: anywhere; }
+#pane:has(#returnEditor) input:disabled { opacity: .45; }
+#pane:has(.copyTools) .moves { min-height: 88px; }
+
+#pane:has(#returnEditor) > .row:last-child { position: static; }
+#gameSetup .timeBtn b { white-space: normal; }
+@media (max-height: 750px) {
+  #gameSetup .content { padding-block: 12px; gap: 9px; }
+  #gameSetup .head { padding-block: 8px; }
+}

@@ -246,7 +246,7 @@ impl PgnExportData {
         let date = chrono::Local::now().format("%Y.%m.%d").to_string();
         Self {
             event: "RustInHawk Match".to_string(),
-            site: "RustInHawk Desktop".to_string(),
+            site: "RustInHawk".to_string(),
             date,
             round: "1".to_string(),
             white: white.to_string(),

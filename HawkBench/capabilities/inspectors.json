@@ -1,0 +1,11 @@
+{
+  "identifier": "inspectors",
+  "windows": [
+    "graph",
+    "console"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-close"
+  ]
+}

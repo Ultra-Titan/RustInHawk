@@ -1,4 +1,4 @@
-//! Marcel van Kervinck's 8192-slot cuckoo hash table for upcoming repetition detection.
+//! Detect upcoming repetitions by looking up reversible moves in 8,192 cuckoo slots.
 //! `has_game_cycle` enforces king-safety legality and pre-root 3-fold checks.
 
 use std::sync::OnceLock;
@@ -22,7 +22,7 @@ const fn h2(key: u64) -> usize {
     ((key >> 16) as usize) & CUCKOO_MASK
 }
 
-/// Marcel van Kervinck's cuckoo hash table storing all undirected reversible
+/// Maps position-key differences to all undirected reversible
 /// non-pawn moves (`N`, `B`, `R`, `Q`, `K`, both colors, `s1 < s2`).
 pub struct CuckooTables {
     keys: [u64; CUCKOO_SIZE],
@@ -135,21 +135,27 @@ impl Board {
             return false;
         }
 
-        let kbb = self.piece_bb(self.side, PieceKind::King);
-        if kbb == 0 {
+        // A target at or before the root needs another visit at least
+        // four plies earlier. No legal two-ply sequence restores a position.
+        let last_target = (ply.saturating_sub(1)).max(end.saturating_sub(4)).min(end);
+        if last_target < 3 {
             return false;
         }
-        let orig_ksq = kbb.trailing_zeros() as u8;
-        let own = self.occ_color[self.side.index()];
-        let enemy = self.side.flip();
-        let atk = attacks();
         let cuckoo = cuckoo_tables();
 
         let mut i = 3usize;
-        while i <= end {
+        while i <= last_target {
             let target_hash = self.hash_history[len - 1 - i];
             let diff = self.hash ^ target_hash;
             if let Some(mv) = cuckoo.probe(diff) {
+                let kbb = self.piece_bb(self.side, PieceKind::King);
+                if kbb == 0 {
+                    return false;
+                }
+                let orig_ksq = kbb.trailing_zeros() as u8;
+                let own = self.occ_color[self.side.index()];
+                let enemy = self.side.flip();
+                let atk = attacks();
                 let s1 = mv.from_sq();
                 let s2 = mv.to_sq();
                 if (atk.between[s1 as usize][s2 as usize] & self.occ_all) == 0 {
@@ -176,7 +182,7 @@ impl Board {
                         return true;
                     }
                     // At or before root: require an earlier duplicate (upcoming 3-fold).
-                    let mut j = i + 2;
+                    let mut j = i + 4;
                     while j <= end {
                         if self.hash_history[len - 1 - j] == target_hash {
                             return true;

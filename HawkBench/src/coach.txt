@@ -1,0 +1,110 @@
+What changed when you played @?
+After @, which piece needs attention first?
+Try looking at @ from the other side of the board.
+Replay @ and watch the squares it leaves behind.
+Pause after @ and list the checks available to each side.
+When weighing @, start with the opponent's forcing replies.
+Play @ on the board and count the immediate threats.
+Before choosing @, see whether a capture changes the picture.
+Compare @ with the first move of the engine line.
+After @, check whether your original plan still works.
+Which reply to @ would you least like to face?
+Study the position just before @.
+To test @, look for a move that forces an answer.
+After @, which side gets to ask the next question?
+Put yourself in the opponent's seat after @.
+Does @ leave enough time for the next step of your plan?
+Play through @ without moving the other pieces yet.
+What would you play against @?
+Before committing to @, check the loose pieces on both sides.
+With @ on the board, follow the most forcing continuation.
+Think about the timing of @.
+Take another look at the position after @.
+Which squares changed hands after @?
+Try calculating two moves beyond @.
+Look at @ and then switch your attention to the other king.
+Trace the lines that open and close with @.
+After @, consider checks before quiet replies.
+On the move before @, what was the largest threat?
+Ask what @ does for the rest of your pieces.
+Try @ and look for a reply with tempo.
+What is the first tactical detail you notice after @?
+When reviewing @, compare the defenders before and after.
+Start with @ and follow the change in piece activity.
+Which piece benefits most from @?
+After @, can the opponent improve a piece with a threat?
+Before playing @, look for an intermediate check.
+After @, compare both sides' most active pieces.
+Consider what the opponent might be counting on after @.
+Study the shortest forcing sequence after @.
+Is there a more urgent task than the idea behind @?
+When you replay @, watch for a change in king safety.
+After @, check the flight squares around both kings.
+Test the idea behind @ against a direct threat.
+Consider the position one tempo beyond @.
+What would make @ work better?
+Imagine @ followed by your opponent's most active response.
+Before deciding on @, calculate one alternative.
+Think of @ as a candidate and try to refute it.
+After @, inspect the nearest open files and diagonals.
+Before @, which exchanges would help your position?
+How much freedom does the opponent have after @?
+After @, try to identify the next critical square.
+Take @ as your starting point and examine the available captures.
+Look at the lines of attack immediately after @.
+What is your follow-up if the opponent ignores @?
+When calculating @, don't stop at the first exchange.
+What would be the simplest response to @?
+Review @ with an eye on double attacks.
+Look for changes in how pieces support one another after @.
+After @, take stock of the pieces that can move safely.
+What is the point of @ if your opponent plays accurately?
+See whether @ changes the balance of attackers and defenders.
+Replay @ with the board flipped.
+When evaluating @, consider the cost of a single tempo.
+Could you improve on @ by changing the move order?
+After @, check which of your threats are real.
+Trace the opponent's attacking routes after @.
+Think through the position that @ creates.
+After @, look for a direct route to the king.
+What is the opponent's strongest idea in reply to @?
+Try comparing @ with a forcing candidate.
+After @, inspect the pieces furthest from their king.
+Use @ as a calculation exercise.
+Which immediate replies to @ need checking?
+Consider what @ makes possible next.
+Evaluate @ with the opponent's strongest defense in mind.
+Replay @ and count every available check.
+Take a moment to question the move order around @.
+How would you explain @ to someone playing the other color?
+After @, look for a reply that makes two threats.
+When analyzing @, keep both kings in view.
+Try to predict the first response to @.
+After @, ask which pieces are doing more than one job.
+What difference does @ make to the pawn structure?
+Check the tactical consequences of @ before assessing the plan.
+What can your opponent attack after @?
+Try working out where the pieces belong after @.
+How does @ change the options for both sides?
+Before playing @, what was the most forcing continuation?
+Replay @ and inspect the piece that just moved.
+What could go wrong on the very next move after @?
+Start by comparing the immediate threats on either side of @.
+After @, count the pieces that can join an attack.
+Examine the position that follows @ before looking at the score.
+When checking @, make sure the intended reply is legal.
+Think about which piece you would like to move after @.
+Is there a useful counterattack against @?
+Does @ change who controls the pace of play?
+Revisit @ and check every possible recapture.
+After @, see which side can create a threat first.
+Before @, try writing down two candidate moves.
+After @, focus on the most vulnerable target.
+Consider whether @ meets the opponent's most urgent threat.
+To understand @, compare the resulting positions rather than just the scores.
+Think one reply further when calculating @.
+After @, can a single move attack and defend at once?
+Examine the tactical resources that remain after @.
+Before choosing @, consider how you would defend against it.
+After @, test the most natural reply against a forcing one.
+Review @ and find the point where the evaluation changes.

@@ -1,0 +1,330 @@
+/* Shared native inspector content */
+#history,
+.floating {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.floating {
+  padding: 14px;
+  gap: 14px;
+  background: var(--panel);
+}
+.floating #stream {
+  white-space: pre-wrap;
+  overflow: auto;
+  user-select: text;
+}
+#history {
+  gap: 5px;
+  padding: 6px 10px 0;
+  background: var(--bg);
+}
+.floating #history {
+  padding: 12px;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.historyTools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+#history .seg {
+  margin: 0 auto 0 0;
+  min-width: 0;
+  flex: 1;
+  background: var(--panel);
+  border-radius: 5px;
+}
+#history button {
+  font-size: 12px;
+  min-height: 26px;
+  padding: 3px 6px;
+  min-width: 0;
+}
+#history button.on {
+  background: var(--active);
+  color: var(--ink);
+}
+#history [data-act] {
+  background: transparent;
+  border: 0;
+  color: var(--sub);
+}
+#history [data-act]:hover {
+  background: var(--active);
+}
+#history .curve {
+  height: 0;
+  min-height: 62px;
+  width: 100%;
+  flex: 1;
+  cursor: crosshair;
+  touch-action: none;
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--sub);
+}
+.legend span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.legend span:before {
+  display: inline-block;
+  content: "";
+  height: 3px;
+  width: 12px;
+  margin: 0 5px 3px 0;
+  background: var(--series);
+}
+.floating .legend {
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+#panelgraph {
+  min-height: 172px;
+}
+#panelgraph .panelHead {
+  flex: none;
+}
+#chartTip {
+  font:
+    12px/1.6 Consolas,
+    monospace;
+  max-width: min(92vw, 480px);
+  overflow-wrap: anywhere;
+}
+#comparison,
+.liveStrip {
+  padding: 2px 12px 8px;
+  gap: 7px;
+  flex: none;
+  font-size: 12px;
+  color: var(--sub);
+}
+#comparison .choice {
+  flex: 1;
+}
+#comparison button,
+.liveStrip button {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.liveStrip {
+  flex-wrap: wrap;
+  padding-top: 6px;
+}
+.liveStrip b {
+  margin-right: auto;
+  color: var(--chart);
+}
+#workTools {
+  padding-bottom: 5px;
+}
+#lines {
+  min-height: 48px;
+  padding-bottom: 6px;
+}
+#panelanalysis {
+  min-height: 144px;
+}
+#telemetry {
+  padding: 6px 14px;
+}
+.kibitzer {
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+  margin: 5px 0;
+}
+.kibitzer.compare {
+  border-color: #329cf5;
+}
+#gameList {
+  overflow: auto;
+  min-height: 64px;
+  max-height: 25vh;
+}
+#gameList button {
+  flex: none;
+}
+#gameList span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#standings {
+  gap: 9px;
+}
+#popup.sessionWindow {
+  width: min(610px, 92vw);
+}
+.sessionBody {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: calc(92vh - 66px);
+  height: min(565px, 80vh);
+  gap: 18px;
+  padding: 20px;
+}
+#sessionPage {
+  overflow: auto;
+  gap: 14px;
+  min-height: 0;
+  padding: 2px 6px;
+}
+#sessionPage > * {
+  flex-shrink: 0;
+}
+#sessionPage .row.equal > * {
+  min-width: 0;
+}
+.roster {
+  display: grid;
+  gap: 12px;
+}
+.roster .row > b {
+  width: 52px;
+}
+.roster .choice {
+  flex: 1;
+}
+.tagGrid,
+#overrides {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#popup.resultWindow {
+  width: 420px;
+}
+#pane.workspace:has(.compare) #panelanalysis {
+  min-height: 196px;
+}
+#pane.workspace:has(.compare) #choices {
+  display: none;
+}
+#pane.workspace:has(.liveStrip) #panelanalysis {
+  min-height: 126px;
+}
+#pane.workspace:has(.liveStrip) #choices {
+  display: none;
+}
+#pane.workspace:has(.liveStrip) #comparison {
+  display: none;
+}
+#workTools > .choice:first-of-type {
+  flex: 1;
+}
+#pane.workspace:has(.liveStrip) #workTools {
+  padding-block: 6px;
+}
+#pane.workspace:has(.liveStrip) #lines {
+  min-height: 26px;
+}
+#history .seg button {
+  flex: 1;
+}
+#pane.workspace .moves button small {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#pane.workspace .moves button {
+  min-width: 0;
+  gap: 5px;
+}
+@media (max-height: 780px) {
+  #pane.workspace #panelgraph {
+    min-height: 167px;
+  }
+  #pane.workspace #choices {
+    display: none;
+  }
+  #pane.workspace #panelanalysis {
+    min-height: 121px;
+  }
+  #pane.workspace #lines {
+    min-height: 30px;
+  }
+  #pane.workspace #opening {
+    padding-block: 6px;
+  }
+  #pane.workspace #workTools {
+    padding-block: 5px;
+  }
+  #pane.workspace .panelHead {
+    height: 28px;
+    min-height: 28px;
+  }
+  .sessionBody {
+    padding: 14px;
+    gap: 12px;
+  }
+  #sessionPage {
+    gap: 10px;
+  }
+}
+
+dialog.prompt {
+  width: min(380px, 90vw);
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px;
+}
+.editing .taken,
+.editing .clock,
+.editing #eval > * {
+  visibility: hidden;
+}
+.editing #eval {
+  background: none;
+}
+#pane.workspace:has(.compare) #panelanalysis {
+  min-height: min(262px, 34vh);
+}
+body[style*="#68b4ef"] .kibitzer.compare {
+  border-color: #ec7634;
+}
+#pane.workspace #panelgraph {
+  min-height: 185px;
+}
+.sessionBody {
+  height: min(653px, 82vh);
+}
+#sessionPage {
+  padding-bottom: 8px;
+}
+
+.playActions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+.playActions button:last-child:nth-child(odd) {
+  grid-column: 1/-1;
+}
+.playActions button {
+  width: 100%;
+}
+
+#timeForm .chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#timeForm .chips button{padding:5px;min-height:30px}
+#timeForm .card{gap:10px;padding:14px;min-width:0}
+#timeForm .columns{align-items:start}
+#timeForm .choice{min-width:0;max-width:100%}
+#timeForm .columns .row.equal>*{min-width:0}
+#popup.timeWindow #timeForm{gap:11px;padding:16px 22px}
