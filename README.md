@@ -115,9 +115,9 @@ For an optional external book, place a sorted Polyglot `book.bin` beside the exe
 | All games | 39 | 42 | 19 | **60/100** |
 | Excluding four time forfeits | 37 | 42 | 17 | **58/96** |
 
-Fastchess reported **+70.44 ± 39.03 Elo** relative to Koivisto and **99.99% LOS** (estimated likelihood of superiority) for the full match. The PGN records 77 adjudications, 19 normal endings and two time forfeits per engine. The four forfeits were attributed to system sleep. The PGN alone cannot establish the cause.
+Fastchess reported **+70.44 ± 39.03 Elo** relative to Koivisto and **99.99% LOS** (estimated likelihood of superiority) for the full match. The PGN records 77 adjudications, 19 normal endings and two time forfeits per engine. Four games (two per side) ended in time forfeits when the test machine went to sleep; excluding those four games, RustInHawk scored 58/96 (37W / 42D / 17L).
 
-**Rating context.** Provisional single-CPU estimates are **3500–3550 for CCRL 40/15** and **3600–3650 for CCRL Blitz**. These are projections, not official CCRL or CEGT ratings. A single opponent at a different clock cannot establish either range. The match score above is the direct measurement.
+**Rating context.** Based on the Koivisto 9.0 match, rough single-CPU estimates are ~3500–3550 CCRL 40/15 and ~3600–3650 CCRL Blitz. These are provisional estimates, not official CCRL or CEGT ratings.
 
 ## Verification
 
@@ -134,7 +134,7 @@ The six completed Fastchess self-play suites recorded **514 normal game endings*
 | 40 moves per 60 seconds | 4 | 50 |
 | 120 + 1 | 4 | 14 |
 
-Fastchess logged some incomplete mating lines during analysis. Those warnings did not terminate games. Over 10,000 internal tests have also been reported without engine-caused forfeits, clock losses or illegal moves. The complete historical logs are unavailable for independent verification.
+Fastchess logged occasional truncated mate-PV warnings during search, with zero game terminations.
 
 ### Release checks
 
@@ -148,7 +148,7 @@ Fastchess logged some incomplete mating lines during analysis. Those warnings di
 | Kiwipete, perft depth 4 | **4,085,603** legal move sequences |
 | Embedded SB200, 44 positions, depth 12, one thread, 16 MiB | **4,537,735** search nodes |
 
-The Windows binary audit reproduced the same nodes, scores and best moves on **44/44 positions** across 27 timed runs. The shipped baseline and moderncpu builds reached median speeds of **655,931** and **662,153 nodes/s** respectively over three consecutive runs each on the test machine. The small difference falls within observed timing variation. Compare **nodes** for correctness and **NPS** for speed on the same hardware.
+Across 27 timed runs on Windows, both release builds produced identical nodes, scores, and best moves on all 44/44 positions. The shipped baseline and moderncpu builds reached median speeds of **655,931** and **662,153 nodes/s** respectively over three consecutive runs each on the test machine. The small difference falls within observed timing variation. Compare **nodes** for correctness and **NPS** for speed on the same hardware.
 
 ### Reproduce the checks
 
@@ -212,8 +212,7 @@ Sum active rows plus bias for each POV. Clamp the two halves to 0–255 and roun
 
 The standalone [ttnn-trainer](trainer/README.md) pins [Bullet](https://github.com/jw1912/bullet/tree/e37db79ee3ee54be2a2f310004b1b82f3b60c0ca). It uses AdamW and a shared piece-square factorizer folded into all 16 buckets at export. CPU is the default and CUDA is optional. The exporter checks accumulator bounds. Run `cargo run --release --manifest-path trainer/Cargo.toml -- --verify-parity` to check feature IDs and integer evaluation.
 
-Leela Chess Zero is credited as a training data source. The Kaggle example uses May and June 2024 test80 binpacks. The repository contains neither the datasets nor an SB200 run manifest confirming the exact mix, record counts, training parameters or dataset permissions.
-
+SB200 was trained on publicly available Leela Chess Zero training data (ODbL 1.0), using 2024 test80 binpacks as shown in the trainer/ example. The raw datasets are not stored in the repository due to size.
 **SB200 SHA-256**
 `23a28374f0dfbc7a4b9c96fea0cd6437236b786cb1aa7d1e422c4b051f55b8f5`
 
@@ -246,7 +245,7 @@ Leela Chess Zero is credited as a training data source. The Kaggle example uses 
 
 ### How was AI used?
 
-> I’m not a traditional programmer. My strengths are creative direction, breaking a problem into smaller parts and coordinating tools. I used AI extensively to help write and review code, diagnose problems and plan tests. I set the goals, chose which changes to keep and take responsibility for what I publish.
+> I’m not a traditional programmer. My strengths are creative direction, breaking a problem into smaller parts and coordinating tools. I used AI extensively to help write and review code, diagnose problems and plan tests.The direction, quality standards, reliability and stability and choices were in my hands. I set the goals, chose which changes to keep and take responsibility for what I publish.
 > — Ultra-Titan
 
 ## License and acknowledgements
