@@ -4,6 +4,7 @@
 
 **A Rust chess engine for your favorite chess interface, with HawkBench for Windows.**
 
+[![Release](https://img.shields.io/github/v/release/Ultra-Titan/RustInHawk)](https://github.com/Ultra-Titan/RustInHawk/releases/latest)
 [![Engine](https://img.shields.io/badge/UCI-2.0-165976)](#uci-setup)
 [![CI](https://github.com/Ultra-Titan/RustInHawk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ultra-Titan/RustInHawk/actions/workflows/ci.yml)
 [![Network](https://img.shields.io/badge/NNUE-SB200-c2501b)](#embedded-network)
@@ -114,9 +115,9 @@ For an optional external book, place a sorted Polyglot `book.bin` beside the exe
 | All games | 39 | 42 | 19 | **60/100** |
 | Excluding four time forfeits | 37 | 42 | 17 | **58/96** |
 
-Fastchess reported **+70.44 ± 39.03 Elo** relative to Koivisto and **99.99% LOS** (estimated likelihood of superiority) for the full match. The PGN records 77 adjudications, 19 normal endings and two time forfeits per engine. The operator attributed the four forfeits to system sleep. The PGN alone cannot establish the cause.
+Fastchess reported **+70.44 ± 39.03 Elo** relative to Koivisto and **99.99% LOS** (estimated likelihood of superiority) for the full match. The PGN records 77 adjudications, 19 normal endings and two time forfeits per engine. The four forfeits were attributed to system sleep. The PGN alone cannot establish the cause.
 
-**Rating context.** The author’s provisional single-CPU estimates are **3500–3550 for CCRL 40/15** and **3600–3650 for CCRL Blitz**. These are projections, not official CCRL or CEGT ratings. A single opponent at a different clock cannot establish either range. The match score above is the direct measurement.
+**Rating context.** Provisional single-CPU estimates are **3500–3550 for CCRL 40/15** and **3600–3650 for CCRL Blitz**. These are projections, not official CCRL or CEGT ratings. A single opponent at a different clock cannot establish either range. The match score above is the direct measurement.
 
 ## Verification
 
@@ -133,7 +134,7 @@ The six completed Fastchess self-play suites recorded **514 normal game endings*
 | 40 moves per 60 seconds | 4 | 50 |
 | 120 + 1 | 4 | 14 |
 
-Fastchess logged some incomplete mating lines during analysis. Those warnings did not terminate games. The author also reports over 10,000 internal tests without engine-caused forfeits, clock losses or illegal moves. The complete historical logs are unavailable for independent verification.
+Fastchess logged some incomplete mating lines during analysis. Those warnings did not terminate games. Over 10,000 internal tests have also been reported without engine-caused forfeits, clock losses or illegal moves. The complete historical logs are unavailable for independent verification.
 
 ### Release checks
 
@@ -211,7 +212,7 @@ Sum active rows plus bias for each POV. Clamp the two halves to 0–255 and roun
 
 The standalone [ttnn-trainer](trainer/README.md) pins [Bullet](https://github.com/jw1912/bullet/tree/e37db79ee3ee54be2a2f310004b1b82f3b60c0ca). It uses AdamW and a shared piece-square factorizer folded into all 16 buckets at export. CPU is the default and CUDA is optional. The exporter checks accumulator bounds. Run `cargo run --release --manifest-path trainer/Cargo.toml -- --verify-parity` to check feature IDs and integer evaluation.
 
-The author credits Leela Chess Zero training data. The Kaggle example uses May and June 2024 test80 binpacks. The repository contains neither the datasets nor an SB200 run manifest confirming the exact mix, record counts, training parameters or dataset permissions.
+Leela Chess Zero is credited as a training data source. The Kaggle example uses May and June 2024 test80 binpacks. The repository contains neither the datasets nor an SB200 run manifest confirming the exact mix, record counts, training parameters or dataset permissions.
 
 **SB200 SHA-256**
 `23a28374f0dfbc7a4b9c96fea0cd6437236b786cb1aa7d1e422c4b051f55b8f5`
